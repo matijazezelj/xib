@@ -119,3 +119,19 @@ Results are PASS, FAIL, EMPTY_EXPECTED, EMPTY_UNEXPECTED, DEGRADED (a data sourc
 `.iab/<environment>/` next to the file holds `state.json` (what Toolbox created), `audit.jsonl` (every change) and `backups/` (definitions before they were replaced). Keep it out of Git. If it is lost, resources with the same content are offered as IMPORT. Data sources with a password become conflicts, because Grafana doesn't give the password back.
 
 A lock stops two `iab` processes on one machine. It doesn't stop two people on two machines. Grafana refuses a dashboard save based on an old version, but data sources have no such protection.
+
+## Backing up the shared Grafana
+
+One Grafana for all products is also one thing to lose.
+
+```bash
+make backup                                    # writes backups/grafana-<time>
+make restore BACKUP=backups/grafana-<time>
+```
+
+The backup holds Grafana's database with its accounts, tokens and dashboards, plus `.env`, `iab.yaml`, `iab.lock`, `secrets/` and `.iab/` from this folder. Grafana stops for a few seconds. For a Grafana in another container, set `GRAFANA_CONTAINER=name`. If it keeps its data in PostgreSQL or MySQL, back up that database instead.
+
+- **It contains secrets.** Only your user can read it. Encrypt it before you copy it to another machine.
+- A damaged backup is refused before anything changes. An existing `.env`, `iab.yaml`, `iab.lock` or `secrets/` is never overwritten: if yours differs, the restore stops.
+- `.iab/` goes back together with the database. Yours is kept as `.iab.before-<time>`.
+- The products' data isn't in it. Each product has its own `make backup`.
