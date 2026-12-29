@@ -542,11 +542,19 @@ def pictures(r):
     url, auth = r.s["urls"]["grafana-shared"], {"Authorization": "Bearer " + r.s["secrets"]["token-shared"]}
     folder, missing = r.dir / "pictures", []
     folder.mkdir(exist_ok=True)
-    wanted = [("sib-risk-scores", 1400), ("sib-sensor-health", 700), ("mitre-attack", 1200), ("vib-overview", 1400), ("tib-overview", 1200), ("deps-exposure", 1200), ("oib-internals", 1400)]
-    have = {d["uid"] for d in stack.http(f"{url}/api/search?type=dash-db&limit=500", auth=auth["Authorization"])}
-    for uid, height in [w for w in wanted if w[0] in have]:
+    wanted = [("sib", "risk-scores", 1400), ("sib", "mitre-attack", 1200), ("vib", "overview", 1400),
+              ("tib", "overview", 1200), ("deps", "exposure", 1200), ("oib", "internals", 1400)]
+    # Toolbox gives its copies IDs of their own, such as iab-lab-vib-default-overview
+    have = [d["uid"] for d in stack.http(f"{url}/api/search?type=dash-db&limit=500", auth=auth["Authorization"])]
+    for product, board, height in [w for w in wanted if w[0] in r.s["configured"]]:
+        uid = f"{product}-{board}"
+        real = next((x for x in have if f"-{product}-" in x and x.endswith("-" + board)), None)
+        if not real:
+            missing.append(f"no dashboard {uid}")
+            continue
+
         def shoot():
-            q = urllib.request.Request(f"{url}/render/d/{uid}?width=1500&height={height}&kiosk=true&tz=UTC", headers=auth)
+            q = urllib.request.Request(f"{url}/render/d/{real}?width=1500&height={height}&kiosk=true&tz=UTC", headers=auth)
             with urllib.request.urlopen(q, timeout=90) as x:
                 body = x.read()
             return body if body[:4] == b"\x89PNG" else None
@@ -555,7 +563,11 @@ def pictures(r):
         except RuntimeError as e:
             missing.append(str(e)[:150])
     stack.compose(r, "shared", "stop", "renderer")
-    r.check(name, "UNKNOWN" if missing else "PASS", "; ".join(missing) or f"{len(list(folder.glob('*.png')))} in screenshots/", required=False)
+    pictures = [f.read_bytes() for f in folder.glob("*.png")]
+    made = len(pictures)
+    if len(set(pictures)) != made:
+        missing.append("some pictures are the same, probably an error page")
+    r.check(name, "UNKNOWN" if missing or not made else "PASS", "; ".join(missing) or f"{made} in screenshots/", required=False)
 
 
 SMOKE = [("provision", provision), ("stale feed", stale_feed), ("dashboards", dashboards), ("self-test", self_test),

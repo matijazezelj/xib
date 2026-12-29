@@ -18,9 +18,9 @@ SCHEMA = 1
 BLOCKS = ("FAIL", "EMPTY_UNEXPECTED")
 OPEN = ("UNKNOWN", "SKIPPED", "DEGRADED")
 SCOPE = {"distributed": "Distributed runs SIB, VIB and TIB with made-up data on three servers with their own kernels. It has no sensors and no OIB.",
-         "full": "Full adds three virtual machines with real Falco and Alloy on their own kernels. AI is covered only with LIVE_AI=1.",
+         "full": "Full runs everything on one machine, with real Falco and Alloy in three virtual machines.",
          "soak": "Soak runs steady traffic for hours and looks for lost data, restarts and growing memory. It doesn't break anything on purpose.",
-         "integration": "Integration runs real services on one Docker, without the collectors that need the host, and without real sensors, virtual machines or AI. It says nothing about those.",
+         "integration": "Integration runs real services on one Docker, without the collectors that need the host, and without real sensors or virtual machines. It says nothing about those.",
          "smoke": "Smoke uses made-up data and no real sensors, scanners, traffic or AI. It says nothing about those."}
 
 
@@ -94,7 +94,8 @@ def write(r, required):
                 f'  <testcase name={quoteattr(c["name"])} time="{c["seconds"] or 0}">' + (f'<failure message={quoteattr(c["detail"])}/>' if c in failed else
                 f'<skipped message={quoteattr(c["result"] + " " + c["detail"])}/>' if c in skipped else "") + "</testcase>\n" for c in checks) + "</testsuite>\n")
         v = s.get("verified")
-        text = f"# Lab run {r.id}: {decision}\n\n**{decision}** for the {s['profile']} profile. {SCOPE.get(s['profile'], '')}\n\n"
+        ai = "" if s["profile"] not in ("integration", "full") else " HIB was asked live." if any(c["name"].startswith("HIB") for c in checks) else " AI was not tested, that needs LIVE_AI=1."
+        text = f"# Lab run {r.id}: {decision}\n\n**{decision}** for the {s['profile']} profile. {SCOPE.get(s['profile'], '')}{ai}\n\n"
         text += table(["", ""], [["Started, UTC", at(s["started"])], ["Finished, UTC", at(end)], ["Duration", f"{end - s['started']:.0f} s"],
                                  ["Start of the services", f"{s.get('startup_seconds', '?')} s"], ["Results", ", ".join(f"{n} {k}" for k, n in Counter(c["result"] for c in checks).items())],
                                  ["Workload", ", ".join(f"{k} {v}" for k, v in s.get("workload", {}).items())],

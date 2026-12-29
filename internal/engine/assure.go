@@ -37,8 +37,9 @@ var Levels = []string{"connectivity", "parity", "correctness"}
 const (
 	ReportVersion   = 1
 	ContractVersion = 1
-	slow            = 5 * time.Second
 )
+
+var slow = 5 * time.Second // changed by tests
 
 // Contract says what a correct answer is, from a source other than the dashboards.
 type Contract struct {
@@ -223,7 +224,14 @@ func connectivity(ctx context.Context, g *grafana.Client, d *Desired, k *Contrac
 			a := Assurance{Product: product(i.Owner), Panel: "data source " + i.Title, UID: i.UID, Result: Pass}
 			t := time.Now()
 			h, err := g.Health(ctx, i.UID)
-			switch took := time.Since(t); {
+			took := time.Since(t)
+			if err == nil && !h.OK && h.Kind != "UNVERIFIED" && took > slow {
+				if d.gone == nil {
+					d.gone = map[string]string{}
+				}
+				d.gone[i.UID] = h.Message
+			}
+			switch {
 			case err != nil:
 				return err
 			case h.Kind == "UNVERIFIED":
@@ -241,7 +249,7 @@ func connectivity(ctx context.Context, g *grafana.Client, d *Desired, k *Contrac
 			}
 			for _, p := range panels(boards[i.UID], nil) {
 				a := i.check(p)
-				rows, _, err := ask(ctx, g, p)
+				rows, _, err := ask(ctx, g, p, d.gone)
 				may := listed(k.Empty, i, p.title)
 				switch {
 				case p.skip != "":
@@ -308,9 +316,19 @@ type queryError string
 
 func (e queryError) Error() string { return string(e) }
 
-func ask(ctx context.Context, g *grafana.Client, p panel) (int, map[string]grafana.Result, error) {
+// ask runs a panel's queries. When a host is switched off, every query waits for its timeout, and a
+// hundred panels take an hour. So a data source in gone is not asked again: its panels fail at once.
+func ask(ctx context.Context, g *grafana.Client, p panel, gone map[string]string) (int, map[string]grafana.Result, error) {
 	if p.skip != "" {
 		return 0, nil, nil
+	}
+	for _, q := range p.queries {
+		m, _ := q.(map[string]any)
+		ds, _ := m["datasource"].(map[string]any)
+		uid, _ := ds["uid"].(string)
+		if why, ok := gone[uid]; ok {
+			return 0, nil, queryError("not asked, its data source doesn't answer: " + why)
+		}
 	}
 	res, err := g.Query(ctx, p.from, p.to, p.queries)
 	if err != nil {
@@ -343,7 +361,7 @@ func correctness(ctx context.Context, g *grafana.Client, d *Desired, k *Contract
 			p.to = e.To
 		}
 		a = i.check(p)
-		rows, res, err := ask(ctx, g, p)
+		rows, res, err := ask(ctx, g, p, d.gone)
 		join(p.queries, res)
 		switch {
 		case p.skip != "":
@@ -620,14 +638,17 @@ func parity(ctx context.Context, g *grafana.Client, d *Desired, k *Contract, boa
 			} else if p.skip != "" || !relative {
 				a.Result, a.Detail = Skipped, "no fixed period or variable value to compare with"
 			} else {
-				_, x, err := ask(ctx, g, p)
+				_, x, err := ask(ctx, g, p, d.gone)
 				if fatal(err) {
 					return err
 				}
-				_, y, oerr := ask(ctx, c, o)
-				switch {
-				case err != nil:
+				if err != nil {
 					a.Result, a.Detail = Fail, "shared: "+err.Error()
+					add(a)
+					continue
+				}
+				_, y, oerr := ask(ctx, c, o, nil)
+				switch {
 				case oerr != nil:
 					a.Result, a.Detail = Unknown, "standalone: "+oerr.Error()
 				default:

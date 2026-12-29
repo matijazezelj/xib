@@ -101,7 +101,8 @@ def config(r):
     """What an operator would write: Grafana next to Toolbox, products at the addresses of their servers."""
     at = lambda name: f"http://{fleet.address(r, PORTS[name][0], 'fleet')}:{PORTS[name][1]}"
     c = {"schema_version": 1, "environment": {"name": "lab"},
-         "infrastructure": {"grafana": {"mode": "external", "url": "http://127.0.0.1:3000", "token_file": "token-shared"}},
+         "hosts": {h: {"transport": "local" if h == "host-c" else "external"} for h in HOSTS},
+         "infrastructure": {"grafana": {"host": "host-c", "mode": "external", "url": "http://127.0.0.1:3000", "token_file": "token-shared"}},
          "products": {p: {"host": PORTS[next(iter(e.values()))][0], "endpoints": {k: {"shared": at(v)} for k, v in e.items()}} for p, e in ENDPOINTS.items()}}
     r.s["configured"] = list(ENDPOINTS)
     (r.dir / "iab/iab.yaml").write_text(json.dumps(c))
@@ -127,7 +128,7 @@ def sync_tib(r):
 
 def separate(r):
     """Which products run where, read from the servers themselves."""
-    seen = {h: sorted({n.split("-", 5)[4] for n in fleet.ssh(r, h, "docker ps --format '{{.Names}}'").split()}) for h in HOSTS}
+    seen = {h: sorted({n.split("-")[5] for n in fleet.ssh(r, h, "docker ps --format '{{.Names}}'").split()}) for h in HOSTS}
     kernels = {fleet.ssh(r, h, "cat /proc/sys/kernel/random/boot_id").strip() for h in HOSTS}
     want = {h: sorted(p) for h, p in HOSTS.items()}
     r.check("distributed: every product runs on its own server only", "PASS" if seen == want and len(kernels) == 3 else "FAIL", seen)

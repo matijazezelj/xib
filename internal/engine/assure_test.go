@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/matijazezelj/xib/internal/grafana"
 )
@@ -160,6 +161,30 @@ func TestNothingFailsSilently(t *testing.T) {
 	}
 	if r := assure(t, g, d, &Contract{}, "correctness", nil); r.Result != Unknown {
 		t.Error("correctness without expected values must not pass:", r.Totals)
+	}
+}
+
+// A switched-off host answers nothing, so every query runs into its timeout.
+func TestAGoneSourceIsAskedOnce(t *testing.T) {
+	defer func(d time.Duration) { slow = d }(slow)
+	panels := `[{"id":1,"title":"Total","type":"stat","datasource":{"type":"loki","uid":"s"},"options":{"reduceOptions":{"calcs":["last"]}},"targets":[{"refId":"A","expr":"x"}]}]`
+	for name, c := range map[string]struct {
+		slow  time.Duration
+		asked bool
+	}{"slow failure": {0, false}, "quick failure": {time.Minute, true}} {
+		slow = c.slow
+		asked := false
+		g, d := board(t, panels, func(string) string { asked = true; return frame("[1,2,3]") }, false)
+		r := assure(t, g, d, contract(t, total), "correctness", nil)
+		if asked != c.asked {
+			t.Errorf("%s: asked is %v", name, asked)
+		}
+		if a := last(r); !c.asked && (a.Result != Fail || !strings.Contains(a.Detail, "connection refused")) {
+			t.Errorf("%s: %+v", name, a)
+		}
+		if r.Result != Fail {
+			t.Errorf("%s: must not pass: %v", name, r.Totals)
+		}
 	}
 }
 

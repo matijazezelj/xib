@@ -37,6 +37,8 @@ type Desired struct {
 	Notes []string
 	// Network lists the connections the result depends on.
 	Network []Path
+
+	gone map[string]string // data sources that let a health check wait too long, and why
 }
 
 // Path is one connection between services, from the consumer to the provider.
