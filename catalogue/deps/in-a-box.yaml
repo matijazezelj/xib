@@ -1,0 +1,50 @@
+schema_version: 1
+product:
+  id: deps
+  name: Dependencies in a Box
+  short: DEPS
+  category: Software Supply Chain
+  description: Software inventory from SBOMs, with advisories and history.
+  capabilities: [dependency-inventory, sbom-ingestion]
+source:
+  repository: https://github.com/matijazezelj/DEPS
+  version: 0.1.1
+  revision: acaddc1a5f9aa8cedd3bcd891c559096846f177b
+recognise:
+  services: [deps, metrics, postgres]
+datasources:
+  - id: inventory
+    uid: deps-inventory
+    name: DEPS inventory
+    type: grafana-postgresql-datasource
+    default: true
+    service: postgres
+    port: 5432
+    json_data: {postgresVersion: 1800}
+  - id: metrics
+    uid: deps-metrics
+    name: DEPS metrics
+    type: prometheus
+    service: metrics
+    port: 8428
+    json_data: {timeInterval: 10s}
+dashboards:
+  - path: grafana/dashboards/changes.json
+    sha256: e20d130cdfc3d3dabaa0e52a3b85191cce2857cd96623af746a25767d148dd9b
+  - path: grafana/dashboards/explorer.json
+    sha256: 60f284747628f1a36bc674623a6889e9d27518f5d6a80c29cf8110e59c209dfa
+  - path: grafana/dashboards/exposure.json
+    sha256: a320ff1c6aed50c20ca5c8809647940db582000c664dee48b1a0df6ab3fb74b1
+  - path: grafana/dashboards/health.json
+    sha256: d3de22cc2c079d393a9ca385f683092ad37f4ab1a873c778ec85724a5f4117d5
+  - path: grafana/dashboards/inventory.json
+    sha256: 5fbc977f71508291094279bc53ddc015c62e42c5067b658e9a34854980d96032
+  - path: grafana/dashboards/licenses.json
+    sha256: f6023afd928eead93d82f54c359f184d0391366b78f2286e23995a79d0dc4fde
+overview:
+  stats:
+    - title: Inventory matches
+      source: inventory
+      expr: 'SELECT count(*) AS matches FROM exposure'
+notes:
+  - Use the read-only role deps_report, never the application role.

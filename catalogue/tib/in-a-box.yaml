@@ -1,0 +1,36 @@
+schema_version: 1
+product:
+  id: tib
+  name: Threat Intelligence in a Box
+  short: TIB
+  category: Vulnerability Management
+  description: Checks CVEs against the CISA KEV catalogue and EPSS scores.
+  capabilities: [threat-intelligence]
+source:
+  repository: https://github.com/matijazezelj/tib
+  version: 0.2.1
+  revision: ba9dd05ce554a8567b6b3a26dec8a486a39fd609
+recognise:
+  services: [tib-collector, tib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: tib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: tib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/tib-feeds.json
+    sha256: 8680df47fae58e817d29d1f84cc4372b00860fc3602101a40316ade6c9010157
+  - path: grafana/dashboards/tib-overview.json
+    sha256: 91295223bc74657b220bb2bef61f62cecd617080156072b50e6ab5c92d0e5069
+overview:
+  last_seen:
+    title: Last sync
+    source: metrics
+    expr: 'min(last_over_time(tib_last_sync_timestamp[7d]))'
+  stats:
+    - title: Known-exploited CVEs
+      source: metrics
+      expr: 'last_over_time(tib_kev_distinct_cves[8h]) and tlast_over_time(tib_kev_distinct_cves[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))'

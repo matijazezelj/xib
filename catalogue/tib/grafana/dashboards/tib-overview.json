@@ -1,0 +1,458 @@
+{
+  "uid": "tib-overview",
+  "title": "TIB — Threat Intelligence Overview",
+  "description": "Cross-reference running CVEs against CISA KEV and EPSS",
+  "tags": ["tib", "threat-intelligence", "security"],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "version": 1,
+  "time": { "from": "now-7d", "to": "now" },
+  "timepicker": {},
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Your Known-exploited CVEs",
+      "description": "CVEs from VIB and the import folder that are on the CISA Known Exploited Vulnerabilities catalog. Unknown means there is nothing to check yet, TIB could not read VIB or an imported file, or it has no KEV catalog yet. Run make status for details.",
+      "gridPos": { "h": 4, "w": 5, "x": 0, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          },
+          "mappings": [{ "type": "value", "options": { "-1": { "text": "Unknown", "color": "#808080", "index": 0 } } }]
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "last_over_time(tib_kev_distinct_cves[8h]) and tlast_over_time(tib_kev_distinct_cves[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])) or on() vector(-1)",
+          "instant": true,
+          "legendFormat": "Distinct KEV CVEs",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Total KEV Catalog",
+      "description": "Total CVEs in CISA KEV catalog",
+      "gridPos": { "h": 4, "w": 4, "x": 5, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "blue" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "blue", "value": null }]
+          },
+          "mappings": []
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "last_over_time(tib_kev_total[8h])",
+          "instant": true,
+          "legendFormat": "KEV Total",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "EPSS Above 50%",
+      "description": "Your CVEs with an EPSS score above 50%: the estimated chance that a CVE is exploited in the next 30 days. A CVE in three images counts once. Unknown means there is nothing to check yet, TIB could not read VIB or an imported file, or it has no EPSS scores yet.",
+      "gridPos": { "h": 4, "w": 4, "x": 9, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 1 }
+            ]
+          },
+          "mappings": [{ "type": "value", "options": { "-1": { "text": "Unknown", "color": "#808080", "index": 0 } } }]
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "(count(count by (cve_id) ((last_over_time(tib_cve_epss_score[8h]) and tlast_over_time(tib_cve_epss_score[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) > 0.5)) or (0 * max((last_over_time(tib_exposure_known[8h]) == 1) and on() (last_over_time(tib_feed_entries_total{feed=\"epss\"}[8h]) > 0)))) and on() (last_over_time(tib_exposure_known[8h]) == 1) or on() vector(-1)",
+          "instant": true,
+          "legendFormat": "High EPSS",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Last Sync",
+      "gridPos": { "h": 4, "w": 3, "x": 13, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": { "mode": "fixed", "fixedColor": "text" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "text", "value": null }]
+          },
+          "mappings": []
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "last_over_time(tib_last_sync_timestamp{feed=\"cisa-kev\"}[7d])",
+          "instant": true,
+          "legendFormat": "Last Sync",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Feed Status",
+      "description": "Stale means the feed could not be confirmed recently, or the source stopped publishing. The numbers here are then based on old data.",
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          },
+          "mappings": [{ "type": "value", "options": { "0": { "text": "Stale", "color": "red", "index": 0 }, "1": { "text": "Fresh", "color": "green", "index": 1 } } }]
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "last_over_time(tib_feed_fresh[8h])",
+          "instant": true,
+          "legendFormat": "{{feed}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Oldest Import",
+      "description": "Age of the oldest file in the import folder. Files do not expire: an old report keeps counting until you replace or remove it.",
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "noValue": "None",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "text", "value": null },
+              { "color": "orange", "value": 604800 },
+              { "color": "red", "value": 2592000 }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "time() - (last_over_time(tib_import_oldest_file_timestamp_seconds[8h]) and tlast_over_time(tib_import_oldest_file_timestamp_seconds[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "Age",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Known-exploited CVEs Over Time",
+      "description": "A gap means that TIB could not tell at that time.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "none" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "red" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 15,
+            "pointSize": 5,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "last_over_time(tib_kev_distinct_cves[8h]) and tlast_over_time(tib_kev_distinct_cves[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))",
+          "legendFormat": "Distinct KEV CVEs",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "CVEs With EPSS Above 50% Over Time",
+      "description": "How many of your CVEs are likely to be exploited in the next 30 days. A gap means that TIB could not tell at that time.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "options": {
+        "tooltip": { "mode": "multi", "sort": "none" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "fixed", "fixedColor": "orange" },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 15,
+            "pointSize": 5,
+            "showPoints": "auto",
+            "spanNulls": false
+          },
+          "unit": "short",
+          "min": 0,
+          "decimals": 0
+        }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "(count(count by (cve_id) ((last_over_time(tib_cve_epss_score[8h]) and tlast_over_time(tib_cve_epss_score[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) > 0.5)) or (0 * max((last_over_time(tib_exposure_known[8h]) == 1) and on() (last_over_time(tib_feed_entries_total{feed=\"epss\"}[8h]) > 0)))) and on() (last_over_time(tib_exposure_known[8h]) == 1)",
+          "legendFormat": "CVEs with EPSS above 50%",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Exposure to Known Exploited Vulnerabilities",
+      "description": "Your CVEs that CISA lists as exploited somewhere in the wild, most severe first. This does not mean that they were exploited in your environment. Fix available: whether the scanner knows a fixed version of the package. Partly means that only some of the affected packages have one, and Unknown that the source does not say, as in a plain CVE list.",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 12 },
+      "options": {
+        "sortBy": [{ "displayName": "Severity", "desc": true }],
+        "footer": { "show": false }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "cve_id" },
+            "properties": [
+              { "id": "displayName", "value": "CVE ID" },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "NVD",
+                    "url": "https://nvd.nist.gov/vuln/detail/${__value.raw}"
+                  },
+                  {
+                    "title": "CISA KEV",
+                    "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "fix_available" },
+            "properties": [
+              { "id": "displayName", "value": "Fix Available" },
+              { "id": "custom.width", "value": 120 },
+              { "id": "mappings", "value": [{ "type": "value", "options": {"Yes": {"color": "green", "index": 0}, "Partly": {"color": "yellow", "index": 1}, "No": {"color": "orange", "index": 2}, "Unknown": {"color": "text", "index": 3}} }] },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } }
+            ]
+          },
+          { "matcher": { "id": "byName", "options": "image" }, "properties": [{ "id": "displayName", "value": "Image" }] },
+          { "matcher": { "id": "byName", "options": "vendor" }, "properties": [{ "id": "displayName", "value": "Vendor" }] },
+          { "matcher": { "id": "byName", "options": "product" }, "properties": [{ "id": "displayName", "value": "Product" }] },
+          { "matcher": { "id": "byName", "options": "due_date" }, "properties": [{ "id": "displayName", "value": "KEV Due Date" }] },
+          { "matcher": { "id": "byName", "options": "ransomware" }, "properties": [{ "id": "displayName", "value": "Ransomware" }] },
+          {
+            "matcher": { "id": "byName", "options": "Value" },
+            "properties": [
+              { "id": "displayName", "value": "Severity" },
+              { "id": "custom.width", "value": 110 },
+              { "id": "mappings", "value": [{ "type": "value", "options": {"5": {"text": "CRITICAL", "color": "red", "index": 0}, "4": {"text": "HIGH", "color": "orange", "index": 1}, "3": {"text": "MEDIUM", "color": "yellow", "index": 2}, "2": {"text": "LOW", "color": "blue", "index": 3}, "1": {"text": "UNKNOWN", "color": "text", "index": 4}} }] },
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "valueLabel": "value",
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "__name__": true, "severity": true },
+            "indexByName": { "Value": 0, "cve_id": 1, "fix_available": 2, "image": 3, "due_date": 4, "vendor": 5, "product": 6, "ransomware": 7 },
+            "renameByName": {}
+          }
+        }
+      ],
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "with (m = (last_over_time(tib_kev_match[8h]) and tlast_over_time(tib_kev_match[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))) (label_match(m, \"severity\", \"CRITICAL\") * 5 or label_match(m, \"severity\", \"HIGH\") * 4 or label_match(m, \"severity\", \"MEDIUM\") * 3 or label_match(m, \"severity\", \"LOW\") * 2 or m * 1)",
+          "instant": true,
+          "legendFormat": "{{cve_id}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Top CVEs by EPSS Score",
+      "description": "Highest exploitation probability CVEs in your environment — sort by EPSS to prioritise patching",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 22 },
+      "options": {
+        "sortBy": [{ "displayName": "EPSS Score", "desc": true }],
+        "footer": { "show": false }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "align": "left", "displayMode": "auto" }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "cve_id" },
+            "properties": [
+              { "id": "displayName", "value": "CVE ID" },
+              {
+                "id": "links",
+                "value": [{ "title": "NVD", "url": "https://nvd.nist.gov/vuln/detail/${__value.raw}" }]
+              }
+            ]
+          },
+          { "matcher": { "id": "byName", "options": "image" }, "properties": [{ "id": "displayName", "value": "Image" }] },
+          { "matcher": { "id": "byName", "options": "severity" }, "properties": [{ "id": "displayName", "value": "Severity" }] },
+          {
+            "matcher": { "id": "byName", "options": "tib_cve_epss_score" },
+            "properties": [
+              { "id": "displayName", "value": "EPSS Score" },
+              { "id": "unit", "value": "percentunit" },
+              { "id": "custom.displayMode", "value": "color-background-gradient" },
+              { "id": "color", "value": { "mode": "continuous-YlOrRd" } },
+              { "id": "thresholds", "value": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.1 }, { "color": "red", "value": 0.5 }] } }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        { "id": "labelsToFields", "options": { "valueLabel": "value", "mode": "columns" } },
+        { "id": "merge", "options": {} },
+        { "id": "organize", "options": { "excludeByName": { "Time": true, "__name__": true }, "indexByName": {}, "renameByName": {} } }
+      ],
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "tib-vm" },
+          "expr": "topk(50, (last_over_time(tib_cve_epss_score[8h]) and tlast_over_time(tib_cve_epss_score[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))))",
+          "instant": true,
+          "legendFormat": "{{cve_id}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "templating": { "list": [] },
+  "annotations": { "list": [] },
+  "links": [{"type": "dashboards", "tags": ["tib"], "title": "TIB", "asDropdown": false, "includeVars": false, "keepTime": false, "targetBlank": false, "icon": "external link", "tooltip": "", "url": ""}]
+}
