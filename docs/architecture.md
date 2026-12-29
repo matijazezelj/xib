@@ -14,7 +14,7 @@ flowchart LR
 
 **Go, one executable.** The catalogue is built in, so `iab` needs no clone and no network besides your hosts and Grafana. The `feat/shared-grafana` branch solves part of this in Python. Its rules are kept: namespaced UIDs, no silent replacement, no implicit removal.
 
-**Dashboards are pinned.** Each manifest names a commit, and each dashboard has a checksum that is checked at start. To update a product, change `version` and `revision` in `catalogue/<product>/in-a-box.yaml`, then run `go run ./tools/catalogue -repos DIR` with clones of the products.
+**Dashboards are pinned.** Each manifest names a commit, and each dashboard has a checksum that is checked at start. To update a product, change `version` and `revision` in `catalogue/<product>/in-a-box.yaml`, then run `go run ./tools/catalogue -repos DIR` with fresh clones of the products. It refuses to finish if a product has a newer release.
 
 **Older versions stay while they are in use.** `catalogue/<product>@<commit>` holds one. Discovery compares the installed files with every version, because new dashboards on an old product would show empty panels.
 

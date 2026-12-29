@@ -46,6 +46,12 @@ func main() {
 			text = re.ReplaceAllString(text, "${1} "+catalog.Sum(body))
 		}
 		fail(os.WriteFile(name, []byte(text), 0o644))
+		if !strings.Contains(filepath.Base(filepath.Dir(name)), "@") {
+			tags, _ := exec.Command("git", "-C", repo, "tag", "--sort=-v:refname", "--list", "v*").Output()
+			if t, _, _ := strings.Cut(string(tags), "\n"); t != "" && t != "v"+m.Source.Version {
+				fail(fmt.Errorf("%s: the catalogue has %s, but %s is released. Keep the old one as %s@%s", m.Product.ID, m.Source.Version, t, m.Product.ID, m.Source.Version))
+			}
+		}
 		fmt.Println(m.Product.ID, m.Source.Version, strings.TrimSpace(fmt.Sprint(len(m.Dashboards))), "dashboards")
 	}
 }

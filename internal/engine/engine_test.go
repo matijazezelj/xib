@@ -324,7 +324,7 @@ func TestMissingEndpointSkipsOnlyItsDashboards(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := strings.Join(d.Notes, "\n")
-	if !strings.Contains(n, "no endpoint for loki") || !strings.Contains(n, "tracesToLogs, tracesToProfiles") {
+	if !strings.Contains(n, "no endpoint for loki") || !strings.Contains(n, "tracesToLogsV2, tracesToProfiles") {
 		t.Fatal(n)
 	}
 }

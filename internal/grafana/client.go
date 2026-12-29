@@ -19,6 +19,7 @@ import (
 type Client struct {
 	base, token string
 	http        *http.Client
+	patience    time.Duration // left for waiting while Grafana replaces a plugin
 }
 
 // Error is an unexpected answer from Grafana.
@@ -26,6 +27,7 @@ type Error struct {
 	Status  int
 	Op      string
 	Message string
+	id      string
 }
 
 func (e *Error) Error() string {
@@ -65,10 +67,28 @@ func NewClient(base, token, caFile string) (*Client, error) {
 		Timeout: 45 * time.Second, Transport: t,
 		// A redirect could carry the token elsewhere.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}, nil
+	}, 20 * time.Second}, nil
 }
 
+// do waits while a plugin is missing. Shortly after its first start, Grafana replaces the
+// data source plugins it came with, and for some seconds every query and test fails.
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	for {
+		err := c.once(ctx, method, path, in, out)
+		var e *Error
+		if !errors.As(err, &e) || (e.id != "plugin.notRegistered" && e.id != "plugin.healthCheck") || c.patience <= 0 {
+			return err
+		}
+		c.patience -= time.Second
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c *Client) once(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -96,6 +116,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if res.StatusCode/100 != 2 {
 		var m struct {
 			Message string `json:"message"`
+			ID      string `json:"messageId"`
 		}
 		_ = json.Unmarshal(b, &m)
 		if len(m.Message) > 300 {
@@ -105,7 +126,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		if out != nil {
 			_ = json.Unmarshal(b, out)
 		}
-		return &Error{res.StatusCode, op, m.Message}
+		return &Error{res.StatusCode, op, m.Message, m.ID}
 	}
 	if out == nil {
 		return nil

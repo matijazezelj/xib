@@ -6,6 +6,8 @@ One Grafana for the In-a-Box products you already run, on one machine or several
 
 > This repository was XIB, Security in a Box. That stack still works the same way, see [Security Posture](docs/security-posture.md). The repository keeps its name for now.
 
+![Overview of seven products](docs/images/overview.png)
+
 **Status: early.** `iab` works with products and a Grafana that exist already. It can't install products or run its own Grafana yet. See [what is tested](docs/compatibility.md).
 
 ## Try it
@@ -56,10 +58,12 @@ products:
 
 ## Documentation
 
+- [Getting started, step by step](docs/getting-started.md)
 - [Configuration, commands and exit codes](docs/configuration.md)
 - [Several hosts](docs/multi-host.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Compatibility and what is tested](docs/compatibility.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Security Posture (XIB)](docs/security-posture.md)
 
 ## License

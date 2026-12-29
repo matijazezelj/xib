@@ -7,9 +7,11 @@ What was tested, and how. "Conversion" means the dashboards transform without an
 | VIB | 0.3.0 | VictoriaMetrics | Live, same data as in its own Grafana |
 | TIB | 0.2.1 | VictoriaMetrics | Live, same data as in its own Grafana |
 | DEPS | 0.1.1 | PostgreSQL, VictoriaMetrics | Live, same data as in its own Grafana |
-| SIB | 0.6.0 | Loki, Prometheus | Live storage with made-up events, without Falco: dashboards added, no query errors. Not compared with SIB's own Grafana |
-| OIB | 1.0.0 | Loki, Prometheus, Tempo, Pyroscope | Conversion |
-| CIB, IIB, PIB | commits, no releases yet | VictoriaMetrics | Conversion |
+| OIB | 1.5.0 | Loki, Prometheus, Tempo, Pyroscope | Live, same data as in its own Grafana |
+| SIB | 0.11.0 | Loki, Prometheus | Live with Falco, same data as in its own Grafana |
+| VIB, TIB, CIB, IIB, PIB | the commits XIB pins | VictoriaMetrics | Live in XIB, same data as in their own Grafanas |
+| CIB, PIB | newer commits | VictoriaMetrics | CIB's dashboard is the same file. PIB: conversion |
+| OIB, SIB | 1.0.0, 0.6.0 | | OIB: conversion. SIB: made-up events |
 
 Not in the catalogue: SIB with VictoriaLogs and NIB (they need a Grafana plugin), CAIB, DIB, AIB, SIB-K8s and HIB.
 
@@ -17,13 +19,13 @@ VIB, CIB, IIB and PIB use the `prometheus` type, but the backend must be Victori
 
 **Grafana:** 13.4.0, and 13.2.0 with XIB. Others are untested.
 
-**XIB:** the last XIB commit before the Toolbox, imported into its own Grafana 13.2.0. 45 panels match the products' dashboards on XIB's data sources, 39 of them with data, most of it made up. Authentik and the products' own Grafanas weren't running. In a separate test with made-up data, all overview tiles and 54 of 59 panels had data. Import over SSH, and a full XIB with Authentik, are untested.
+**Lab test:** one Ubuntu 24.04 server (x86-64) with XIB, OIB and SIB, and `iab` on a Mac, over SSH. All 173 panels of the seven products return the same as in the products' own Grafanas, 135 of them with data. The others are empty in both, mostly because they need HIB, SIB's agents or a load test. XIB ran complete with Authentik. Its overview and containers were the same afterwards.
 
-**Several hosts:** three Docker daemons with real SSH, in containers on one machine. Not separate machines, and not TLS between them.
+**Several hosts:** a separate server over SSH, and three Docker daemons in containers on one machine. A Grafana that reads products on another machine was tested through an SSH tunnel only, not directly over a network.
+
+**TLS and passwords:** VictoriaMetrics behind a proxy with TLS and basic authentication, PostgreSQL with `verify-full`, and Grafana itself behind TLS, all with a private certificate authority. Wrong passwords and an unknown authority were reported as such. Through an SSH tunnel.
 
 **Two instances of one product:** VIB twice, but the second was only a metrics store with a few made-up values.
-
-**Written but never run against a real service:** basic authentication, `ca_file`, and PostgreSQL over TLS.
 
 **Product manifests:** the catalogue has its own. The `grafana-product.json` that DEPS ships is not read.
 
