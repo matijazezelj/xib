@@ -35,6 +35,24 @@ func (r *Report) Failed() int {
 	return n
 }
 
+// Grafana keeps using a data source's previous address for 5 seconds after its last use, so a
+// test right after an update can pass or fail for the old one. It also misses an update made in
+// the same second as the change before it. Measured on 13.4.0. Variables so tests can shorten them.
+var (
+	cacheTime  = 6 * time.Second
+	updateTick = 1100 * time.Millisecond
+	retryTime  = time.Second
+)
+
+func pause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
 // Apply carries out a plan in order: folders, data sources, connection tests, dashboards, removals.
 // Several HTTP calls can't be atomic. Every finished step is recorded at once, so running it
 // again continues where it stopped. Dashboards of a data source that doesn't answer are not added.
@@ -51,10 +69,8 @@ func Apply(ctx context.Context, g *grafana.Client, st *State, p *Plan, log func(
 		c, err := g.Health(ctx, uid)
 		// A backend can be reachable a moment after it was added.
 		for try := 0; err == nil && !c.OK && c.Kind != "UNVERIFIED" && try < 2; try++ {
-			select {
-			case <-ctx.Done():
-				return c, ctx.Err()
-			case <-time.After(time.Second):
+			if err := pause(ctx, retryTime); err != nil {
+				return c, err
 			}
 			c, err = g.Health(ctx, uid)
 		}
@@ -94,6 +110,13 @@ func Apply(ctx context.Context, g *grafana.Client, st *State, p *Plan, log func(
 				s.Result, s.Error = "skipped", "Grafana can't use "+uid+": "+h.Kind
 			}
 		}
+		// A data source that existed before may still be cached under the same UID.
+		cached := c.Kind == Datasource && (c.Action == Update || st.Resources[key(c.Kind, c.UID)].UID != "")
+		if s.Result == "done" && cached {
+			if err := pause(ctx, updateTick); err != nil {
+				return r, err
+			}
+		}
 		if s.Result == "done" {
 			if err = do(ctx, g, st, c); err != nil {
 				s.Result, s.Error = "failed", err.Error()
@@ -112,6 +135,11 @@ func Apply(ctx context.Context, g *grafana.Client, st *State, p *Plan, log func(
 			return r, err
 		}
 		if c.Kind == Datasource && c.Action != Remove && s.Result == "done" {
+			if cached {
+				if err := pause(ctx, cacheTime); err != nil {
+					return r, err
+				}
+			}
 			if _, err := check(c.UID); err != nil {
 				return r, err
 			}
