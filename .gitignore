@@ -5,3 +5,5 @@ __pycache__/
 /iab
 /dist/
 secrets/
+/.lab/
+/artifacts/

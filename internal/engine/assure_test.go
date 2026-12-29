@@ -208,3 +208,17 @@ func TestContractIsStrict(t *testing.T) {
 		}
 	}
 }
+
+// Seen in Grafana 13.4: a stat panel with "sum" shows one total for all of Loki's series.
+func TestLokiSeriesAreJoined(t *testing.T) {
+	two := `{"frames":[{"schema":{"fields":[{"name":"Time","type":"time"},{"name":"Value","type":"number","labels":{"rule":"a"}}]},"data":{"values":[[1],[5]]}},
+		{"schema":{"fields":[{"name":"Time","type":"time"},{"name":"Value","type":"number","labels":{"rule":"b"}}]},"data":{"values":[[1],[7]]}}]}`
+	for kind, want := range map[string]string{"loki": Pass, "prometheus": Fail} {
+		p := fmt.Sprintf(`[{"id":1,"title":"Total","type":"stat","datasource":{"type":%q,"uid":"s"},"options":{"reduceOptions":{"calcs":["sum"]}},"targets":[{"refId":"A","queryType":"instant","expr":"x"}]}]`, kind)
+		g, d := board(t, p, func(string) string { return two }, true)
+		k := contract(t, "checks: [{product: sib, dashboard: events, panel: Total, value: 12}]")
+		if a := last(assure(t, g, d, k, "correctness", nil)); a.Result != want {
+			t.Errorf("%s: %s (%s)", kind, a.Result, a.Detail)
+		}
+	}
+}

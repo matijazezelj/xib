@@ -54,3 +54,19 @@ pull-submodules:
 
 clean:
 	docker compose down -v
+
+# ---------- Integration lab, see tests/integration/README.md ----------
+PROFILE ?= smoke
+LAB = python3 tests/integration/lab.py
+.PHONY: lab-doctor lab-up lab-seed lab-test lab-report lab-down lab-clean lab-run lab-self-test
+
+lab-doctor: ## Can this machine run PROFILE?
+	@$(LAB) doctor --profile $(PROFILE)
+lab-run: ## Start, seed, test, report and remove, in one go. KEEP_LAB=1 keeps it
+	@$(LAB) run --profile $(PROFILE)
+lab-up:
+	@$(LAB) up --profile $(PROFILE)
+lab-seed lab-test lab-report lab-down lab-clean:
+	@$(LAB) $(@:lab-%=%)
+lab-self-test: ## The lab's own tests, without Docker
+	@python3 -m unittest discover -s tests/integration -p 'test_*.py'

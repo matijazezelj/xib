@@ -344,6 +344,7 @@ func correctness(ctx context.Context, g *grafana.Client, d *Desired, k *Contract
 		}
 		a = i.check(p)
 		rows, res, err := ask(ctx, g, p)
+		join(p.queries, res)
 		switch {
 		case p.skip != "":
 			a.Result, a.Detail = Skipped, p.skip
@@ -464,6 +465,48 @@ func shown(def map[string]any, res map[string]grafana.Result) (map[string]float6
 		}
 	}
 	return out, nil
+}
+
+// join does what Grafana's page does with Loki's current values: it puts all series of a query in one
+// table. A panel that adds them up then shows one number, not one per series.
+func join(queries []any, res map[string]grafana.Result) {
+	for _, q := range queries {
+		q, _ := q.(map[string]any)
+		ds, _ := q["datasource"].(map[string]any)
+		id, _ := q["refId"].(string)
+		r, ok := res[id]
+		if ds["type"] != "loki" || q["queryType"] != "instant" || !ok || len(r.Frames) < 2 {
+			continue
+		}
+		names := map[string]bool{}
+		for _, f := range r.Frames {
+			for _, c := range f {
+				for k := range c.Labels {
+					names[k] = true
+				}
+			}
+		}
+		var table []grafana.Field
+		for _, k := range config.Keys(names) {
+			table = append(table, grafana.Field{Name: k, Type: "string"})
+		}
+		value := grafana.Field{Name: "Value", Type: "number"}
+		for _, f := range r.Frames {
+			for _, c := range f {
+				if c.Type != "number" {
+					continue
+				}
+				value.Values = append(value.Values, c.Values...)
+				for n := range table {
+					for range c.Values {
+						table[n].Values = append(table[n].Values, c.Labels[table[n].Name])
+					}
+				}
+			}
+		}
+		r.Frames = [][]grafana.Field{append(table, value)}
+		res[id] = r
+	}
 }
 
 func labels(m map[string]string) string {
