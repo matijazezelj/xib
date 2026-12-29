@@ -61,7 +61,7 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 
 ## Not covered
 
-- Backup and restore. SIB has its own opt-in Docker test for it.
+- Backup and restore of VIB, CIB, IIB and PIB: they have no command for it.
 - CIB, IIB, PIB, NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab. CIB, IIB and PIB were fixed and tested in their own repositories only.
 - SIB's VictoriaLogs stack in the lab. Its Sensor Health queries are tested in SIB.
 - Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.

@@ -24,7 +24,7 @@ The report is in `artifacts/lab/<run>/report.md`. It ends in one of three decisi
 | `smoke` | Docker with 3 GB of memory, Go | SIB's storage, VIB's storage and TIB with made-up data. Dashboards, their numbers, parity with the products' own Grafanas, stale feed, outage and recovery, changed dashboards, removal of a product |
 
 | `integration` | About 20 minutes, 8 GB | Everything in smoke. OIB and its demo shop with real requests, logs and traces, DEPS, a real VIB scan whose packages reach DEPS and TIB. A stopped Redis, restarts of every store, lost and repeated alerts, sensor states, an apply that is killed halfway, a wrong token, an upgrade from the released dashboards, and one shared Grafana compared with one per product |
-| `full` | Linux with `/dev/kvm`, 24 GB, a user with ID 1000 | Everything in integration, plus three virtual machines with real Falco and Alloy, installed by SIB's own playbook |
+| `full` | Linux with `/dev/kvm`, 24 GB, a user with ID 1000 | Everything in integration, plus backup and restore of SIB, TIB, OIB and DEPS, and three virtual machines with real Falco and Alloy, installed by SIB's own playbook |
 | `distributed` | Linux with `/dev/kvm`, 16 GB | SIB, VIB with TIB, and Grafana with Toolbox on three servers. One server is switched off and comes back |
 | `soak` | As integration | Steady traffic: `make lab-soak DURATION=2h`. Looks for lost data, restarts and growing memory |
 
@@ -67,6 +67,14 @@ Toolbox is then built with the dashboards of those commits. Only commits are tes
 - The suspicious commands of the detection test do nothing: they name addresses, folders and modules that don't exist.
 - It contacts GitHub and image registries. Threat feeds are made up and served locally.
 
+## Backup and restore
+
+The full profile runs each product's own `make backup` and `make restore`. It offers a damaged file first, which must change nothing. Then it deletes the volumes, checks that the data is really gone, restores, and compares the answers for one fixed moment with those from before.
+
+These commands use fixed names such as `oib-loki`. While they run, `shim.py` takes the place of `docker`: it puts in the names of this run, and refuses every call it doesn't know. A refused call fails the test, so a change in a product's backup command may need a change there.
+
+Not covered: VIB, CIB, IIB and PIB have no backup command. The lab doesn't run SIB's own Grafana, so a volume with one known file stands in for it.
+
 ## Files
 
 | File | Purpose |
@@ -78,6 +86,7 @@ Toolbox is then built with the dashboards of those commits. Only commits are tes
 | `fakes.py` | A stand-in for Falco's metrics, and one for the Docker API with a few made-up images |
 | `fleet.py`, `vm/` | Virtual machines, real sensors, detection tests, interruptions |
 | `distributed.py` | Products on separate servers |
+| `backup.py`, `shim.py` | Backup and restore, see below |
 | `ai.py` | The scenarios with a live HIB |
 | `checks.py` | The checks of each profile, and which are required |
 | `report.py` | Artifacts, masking, decision |

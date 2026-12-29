@@ -441,6 +441,14 @@ def fault(r, product, service):
     r.event(f"fault: {product}/{service} stopped")
 
 
+def refresh(r):
+    """Ports are new after a container restarted."""
+    find_urls(r)
+    config(r, r.s.get("configured"))
+    if "contract" in r.s:
+        r.s["contract"]["standalone"] = standalone(r)
+
+
 def restore(r):
     """Starts everything that a fault stopped. All of it first: a stopped container has no port to look up."""
     names = list(r.s.get("faults", {}))
@@ -449,8 +457,5 @@ def restore(r):
     if not names:
         return
     r.s["faults"] = {}
-    find_urls(r)
-    config(r, r.s.get("configured"))
-    if "contract" in r.s:
-        r.s["contract"]["standalone"] = standalone(r)
+    refresh(r)
     r.event(f"restored: {', '.join(names)}")

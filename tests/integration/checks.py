@@ -13,6 +13,7 @@ import urllib.request
 from collections import Counter
 
 import ai
+import backup
 import distributed
 import dock
 import fleet
@@ -577,7 +578,7 @@ INTEGRATION = SMOKE[:-1] + [("shop", shop), ("tiles", tiles), ("HIB", ai.scenari
                             ("real scan", real_scan),  # last, it changes VIB's numbers
                             ("supply chain", supply_chain), ("resources", resources)]
 SOAK = [("provision", provision), ("stale feed", stale_feed), ("soak", soak), ("resources", resources)]
-FULL = [s for s in INTEGRATION if s[0] not in ("real scan", "supply chain", "resources")] + fleet.STEPS + INTEGRATION[-3:]
+FULL = [s for s in INTEGRATION if s[0] not in ("real scan", "supply chain", "resources")] + [("backup", backup.scenario)] + fleet.STEPS + INTEGRATION[-3:]
 PROFILES = {"smoke": SMOKE, "integration": INTEGRATION, "soak": SOAK, "full": FULL,
             "distributed": [("provision", provision), ("separate", distributed.separate), ("dashboards", dashboards), ("server lost", distributed.server_lost)]}
 ALWAYS = ["cleanup", "isolation: nothing else on this Docker changed", "no secrets in the artifacts"]
@@ -596,7 +597,7 @@ REQUIRED["integration"] = REQUIRED["smoke"] + (ai.NAMES if os.getenv("LIVE_AI") 
     "an interrupted apply can be finished", "a wrong token is refused clearly"]
 
 
-REQUIRED["full"] = REQUIRED["integration"] + fleet.REQUIRED
+REQUIRED["full"] = REQUIRED["integration"] + backup.NAMES + fleet.REQUIRED
 REQUIRED["distributed"] = distributed.REQUIRED
 REQUIRED["soak"] = ["apply", "soak: every request gets its expected answer", "soak: every alert reaches Loki once", "soak: the numbers stay right",
                     "soak: no container restarted", "soak: memory doesn't keep growing", "no container ran out of memory"]

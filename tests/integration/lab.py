@@ -224,7 +224,7 @@ def down(r):
                 "; ".join(other[:10] + [f"{c} crashed and was restarted by Docker" for c in crashed]))
     r.s["phase"] = "removed"
     r.save()
-    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work", "fleet", "pictures"):
+    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work", "fleet", "pictures", "shim"):
         shutil.rmtree(r.dir / d, ignore_errors=True)
 
 

@@ -18,7 +18,7 @@ SCHEMA = 1
 BLOCKS = ("FAIL", "EMPTY_UNEXPECTED")
 OPEN = ("UNKNOWN", "SKIPPED", "DEGRADED")
 SCOPE = {"distributed": "Distributed runs SIB, VIB and TIB with made-up data on three servers with their own kernels. It has no sensors and no OIB.",
-         "full": "Full runs everything on one machine, with real Falco and Alloy in three virtual machines. It doesn't test backup and restore, and its upgrade covers dashboards, not products with their data.",
+         "full": "Full runs everything on one machine, with real Falco and Alloy in three virtual machines. VIB has no backup command, so its data isn't covered. The upgrade covers dashboards, not products with their data.",
          "soak": "Soak runs steady traffic for hours and looks for lost data, restarts and growing memory. It doesn't break anything on purpose.",
          "integration": "Integration runs real services on one Docker, without the collectors that need the host, and without real sensors or virtual machines. It says nothing about those.",
          "smoke": "Smoke uses made-up data and no real sensors, scanners, traffic or AI. It says nothing about those."}

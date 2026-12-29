@@ -16,6 +16,7 @@ import checks  # noqa: E402
 import dock  # noqa: E402
 import report  # noqa: E402
 import seed  # noqa: E402
+import shim  # noqa: E402
 import stack  # noqa: E402
 
 RUN = "20260101-000000-abcd"
@@ -161,6 +162,46 @@ class TestDecision(unittest.TestCase):
         for p in checks.PROFILES:
             self.assertIn("cleanup", checks.required(p))
             self.assertGreater(len(checks.required(p)), len(checks.ALWAYS))
+
+
+class TestShim(unittest.TestCase):
+    """Products' backup commands may only reach this run."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        src = Path(self.tmp.name).resolve()
+        for d in ("sib/storage", "sib/detection", "other"):
+            (src / d).mkdir(parents=True)
+        self.src = src
+        self.m = {"prefix": "iab-lab-1", "label": "iab.lab.run=1", "stage": "iab-lab-1-stage", "src": str(src),
+                  "volumes": {"storage_loki-data": "iab-lab-1-sib-loki"}, "containers": {"tib-collector": "iab-lab-1-tib-tib-collector-1"},
+                  "projects": {"sib/storage": {"file": "/f.json", "name": "iab-lab-1-sib", "services": ["loki"]}, "sib/detection": ""}}
+
+    def go(self, *args, cwd="."):
+        return shim.translate(self.m, list(args), self.src / cwd)
+
+    def test_names_become_those_of_the_run(self):
+        self.assertEqual(self.go("run", "--rm", "-v", "storage_loki-data:/data:ro", "alpine", "tar"),
+                         ["run", "--label", "iab.lab.run=1", "--rm", "-v", "iab-lab-1-sib-loki:/data:ro", "alpine", "tar"])
+        self.assertEqual(self.go("exec", "-i", "tib-collector", "python"), ["exec", "-i", "iab-lab-1-tib-tib-collector-1", "python"])
+        self.assertEqual(self.go("volume", "create"), ["volume", "create", "--label", "iab.lab.run=1", "iab-lab-1-stage"])
+        self.assertEqual(self.go("compose", "--env-file", "x", "-f", "compose-grafana.yaml", "stop", cwd="sib/storage"),
+                         ["compose", "-f", "/f.json", "-p", "iab-lab-1-sib", "stop"])
+
+    def test_parts_that_the_lab_leaves_out(self):
+        self.assertIsNone(self.go("compose", "stop", cwd="sib/detection"))
+        self.assertIsNone(self.go("compose", "up", "-d", "grafana", cwd="sib/storage"))
+
+    def test_everything_else_is_refused(self):
+        for args in (["run", "--rm", "-v", "somebody-elses:/data", "alpine", "rm"], ["run", "--rm", "-v", "/etc:/data", "alpine", "rm"],
+                     ["run", "--rm", "-v", f"{self.src}/../../x:/data", "alpine", "rm"], ["run", "--privileged", "alpine", "sh"], ["run", "--rm", "ubuntu", "sh"],
+                     ["exec", "sib-loki", "sh"], ["volume", "rm", "storage_loki-data"], ["volume", "prune", "-f"], ["system", "prune"], ["rm", "-f", "web-1"],
+                     ["stop", "tib-collector"], ["ps", "-a"], ["compose", "stop"]):
+            with self.subTest(args), self.assertRaises(shim.Refused):
+                self.go(*args)
+        for args in (["down", "-v"], ["-f", "other.yaml", "stop"], ["exec", "--privileged", "loki", "sh"], ["run", "-v", "/:/x", "loki"]):
+            with self.subTest(args), self.assertRaises(shim.Refused):
+                self.go("compose", *args, cwd="sib/storage")
 
 
 class TestReport(unittest.TestCase):
