@@ -7,6 +7,7 @@ makes the servers' SSH keys, so it knows them and never accepts an unknown one.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import time
 import urllib.parse
@@ -131,20 +132,36 @@ def address(r, service, network):
 
 
 def deploy(r):
-    """SIB's playbook, in SIB's Ansible image. Without the mounts of ~/.ssh and the SSH agent that SIB's Makefile adds."""
+    """SIB's playbook, in SIB's Ansible image, with the SSH settings and mounts that SIB itself uses."""
     sib, d = r.dir / "src/sib", r.dir / "fleet"
     (d / "gateway.conf").write_text(GATEWAY)
-    inventory = {"all": {"vars": {"sib_server": address(r, "gateway", "fleet"), "ansible_user": "ops", "ansible_ssh_private_key_file": "/fleet/key"}, "children": {"fleet": {
+    keys = sib / "ansible/ssh"
+    keys.mkdir(exist_ok=True)
+    shutil.copy(d / "key", keys / "id_ed25519")
+    inventory = {"all": {"vars": {"sib_server": address(r, "gateway", "fleet"), "ansible_user": "ops", "ansible_ssh_private_key_file": "~/.ssh/id_ed25519"}, "children": {"fleet": {
         "vars": {"ansible_become": True}, "hosts": {s: {"ansible_host": s, "host_labels": {"role": s.split("-")[0], "environment": "lab"}} for s in SERVERS}}}}}
-    (d / "hosts.yml").write_text(json.dumps(inventory))
+    (sib / "ansible/inventory/hosts.yml").write_text(json.dumps(inventory))
     image = f"iab-lab-{r.id}/ansible:lab"
     r.record("image", image)
     dock.docker("build", "-q", "--label", f"{dock.LABEL}={r.id}", "-t", image, str(sib / "ansible"), timeout=900)
-    out = dock.docker("run", "--rm", "--label", f"{dock.LABEL}={r.id}", "--network", f"iab-lab-{r.id}-fleet",
-                      "-v", f"{sib}/ansible:/ansible:ro", "-v", f"{sib}/detection/config:/detection-config:ro", "-v", f"{sib}/certs:/certs:ro", "-v", f"{d}:/fleet:ro",
-                      "-e", "ANSIBLE_HOST_KEY_CHECKING=True", "-e", "ANSIBLE_SSH_COMMON_ARGS=-o UserKnownHostsFile=/fleet/known_hosts -o StrictHostKeyChecking=yes",
-                      "-e", "ANSIBLE_NOCOLOR=1", image, "-i", "/fleet/hosts.yml", "-e", "@/ansible/inventory/group_vars/all.yml", "-e", "sib_stack=grafana",
-                      "playbooks/deploy-fleet.yml", timeout=1500)
+    service = json.loads(dock.docker("compose", "-f", str(sib / "ansible/compose.yaml"), "config", "--format", "json"))["services"]["ansible"]
+    # Whatever SIB asks for, its container gets nothing from outside this run
+    mounts = {v["target"]: Path(v["source"]) for v in service["volumes"]}
+    outside = [t for t, f in mounts.items() if not f.resolve().is_relative_to(r.dir.resolve())]
+    r.check("fleet: SIB leaves your own SSH keys and agent alone", "FAIL" if outside else "PASS", f"it asks for {', '.join(outside)}" if outside else "")
+    mounts = {t: f for t, f in mounts.items() if t not in outside} | {"/home/ansible/.ssh": keys}
+    args = ["run", "--rm", "--label", f"{dock.LABEL}={r.id}", "--network", f"iab-lab-{r.id}-fleet", *(x for t, f in mounts.items() for x in ("-v", f"{f}:{t}:ro")),
+            *(x for k, v in service["environment"].items() if k != "SSH_AUTH_SOCK" for x in ("-e", f"{k}={v}")), "-e", "ANSIBLE_FORCE_COLOR=false", "-e", "ANSIBLE_NOCOLOR=1"]
+
+    # web-1 is unknown, web-2 shows another key than expected. Only db-1 may be reached.
+    lines = {x.split()[0]: x.split(maxsplit=1)[1] for x in (d / "known_hosts").read_text().splitlines()}
+    (keys / "known_hosts").write_text(f"web-2 {lines['db-1']}\ndb-1 {lines['db-1']}\n")
+    x = subprocess.run(["docker", *args, "--entrypoint", "ansible", image, "-i", "inventory/hosts.yml", "fleet", "-m", "ping", "-o"],
+                       capture_output=True, text=True, timeout=300, env=dock.compose_env({}))
+    reached = {s for s in SERVERS if f"{s} | SUCCESS" in x.stdout}
+    r.check("fleet: SIB refuses servers with an unknown or wrong SSH key", "PASS" if reached == {"db-1"} else "FAIL", f"it reached {', '.join(sorted(reached)) or 'none'}")
+    shutil.copy(d / "known_hosts", keys / "known_hosts")
+    out = dock.docker(*args, image, "-i", "inventory/hosts.yml", "-e", "sib_stack=grafana", "playbooks/deploy-fleet.yml", timeout=1500)
     (d / "deploy.txt").write_text(out)
 
 
@@ -218,8 +235,10 @@ def detection(r):
     got = counts()
     missed = {k: v for k, v in EXPECTED.items() if got.get(k, 0) < v}
     extra = {k: v - EXPECTED.get(k, 0) for k, v in got.items() if v > EXPECTED.get(k, 0)}
-    # A sensor that loses events may miss an alert without any fault in the rules. That still proves nothing, so it never counts as a pass.
+    # A sensor that loses events may miss an alert without any fault in the rules. The server is unprotected all the same.
     losing = bool(missed) and sensors(r).get("web-2") == 1
+    if missed:
+        r.check("detection: a sensor that misses alerts is shown as degraded", "PASS" if losing else "FAIL", required=False)
     r.check("detection: every suspicious command raises its alert", "DEGRADED" if losing else "FAIL" if missed else "PASS",
             f"missing {missed}" + (", and web-2's sensor loses events. See LAB_CLOCK in README.md" if losing else "") if missed else f"{sum(EXPECTED.values())} of {sum(EXPECTED.values())}")
     r.check("detection: routine commands raise none", "FAIL" if extra else "UNKNOWN" if missed else "PASS",
@@ -273,7 +292,8 @@ def recovers(r, name, servers):
 
 
 STEPS = [("fleet", check_deploy), ("detection", detection), ("interruptions", interruptions)]
-REQUIRED = ["fleet: three servers with their own kernels", "fleet: SIB's playbook installs every sensor", "fleet: logs, metrics and sensor state arrive from every server",
+REQUIRED = ["fleet: three servers with their own kernels", "fleet: SIB leaves your own SSH keys and agent alone",
+            "fleet: SIB refuses servers with an unknown or wrong SSH key", "fleet: SIB's playbook installs every sensor", "fleet: logs, metrics and sensor state arrive from every server",
             "fleet: every sensor is healthy", "detection: every suspicious command raises its alert", "detection: routine commands raise none",
             "fleet: a silent sensor is noticed, the others stay", "fleet: sensors recover", "fleet: a log line written while Alloy was down arrives once",
             "fleet: a missing server is noticed, the others stay", "fleet: a server that returns reports again"]

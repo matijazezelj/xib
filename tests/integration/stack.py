@@ -231,11 +231,16 @@ def http(url, body=None, auth=None, method=None):
     return json.loads(raw) if raw[:1] in b"{[" and raw else raw
 
 
+def soak_seconds():
+    number, unit = re.fullmatch(r"(\d+)([mh])", os.getenv("DURATION", "2h")).groups()
+    return int(number) * {"m": 60, "h": 3600}[unit]
+
+
 def token(r, name, url):
     """A service account that expires on its own, in a file only we can read."""
     auth = "Basic " + base64.b64encode(f"admin:{r.secret('grafana-' + name)}".encode()).decode()
     account = http(f"{url}/api/serviceaccounts", {"name": f"lab-{r.id}", "role": "Admin"}, auth)
-    key = http(f"{url}/api/serviceaccounts/{account['id']}/tokens", {"name": "lab", "secondsToLive": 6 * 3600}, auth)["key"]
+    key = http(f"{url}/api/serviceaccounts/{account['id']}/tokens", {"name": "lab", "secondsToLive": int(6 * 3600 + soak_seconds())}, auth)["key"]
     r.s["secrets"]["token-" + name] = key
     r.save()
     secret_file(r, f"token-{name}", key)

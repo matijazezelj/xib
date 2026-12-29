@@ -4,6 +4,7 @@ For each product: back up, offer a damaged file, delete the data for real, see t
 and see that it is back. What is compared are answers for one fixed moment, taken before the backup.
 """
 
+import base64
 import json
 import os
 import shlex
@@ -18,14 +19,15 @@ from pathlib import Path
 import dock
 import stack
 
-NAMES = [f"backup: {p}: {x}" for p in ("SIB", "TIB", "OIB", "DEPS") for x in ("a damaged file changes nothing", "lost data comes back")] + [
+NAMES = [f"backup: {p}: {x}" for p in ("SIB", "TIB", "OIB", "DEPS", "VIB", "Toolbox") for x in ("a damaged file changes nothing", "lost data comes back")] + [
     "backup: the dashboards are right afterwards", "backup: the products' commands stayed inside the lab"]
 # What a product's commands call a volume or container, and what holds it in the lab: (unit, service)
 VOLUMES = {"storage_loki-data": ("sib", "loki"), "storage_prometheus-data": ("sib", "prometheus"),
            "oib-prometheus-data": ("oib-metrics", "prometheus"), "oib-loki-data": ("oib-logging", "loki"),
            "oib-tempo-data": ("oib-telemetry", "tempo"), "oib-grafana-data": ("oib-grafana", "grafana")}
 CONTAINERS = {"tib-collector": ("tib", "tib-collector"), "oib-prometheus": ("oib-metrics", "prometheus"), "oib-loki": ("oib-logging", "loki"),
-              "oib-tempo": ("oib-telemetry", "tempo"), "oib-grafana": ("oib-grafana", "grafana")}
+              "oib-tempo": ("oib-telemetry", "tempo"), "oib-grafana": ("oib-grafana", "grafana"),
+              **{f"vib-{x}": ("vib", f"vib-{x}") for x in ("scanner", "victoriametrics", "grafana")}, "xib-grafana": ("shared", "grafana")}
 FOLDERS = {"sib/storage": "sib", "sib/alerting": "sib-alerting", "sib/detection": None, "sib/grafana": None, "deps": "deps",
            "oib/metrics": "oib-metrics", "oib/logging": "oib-logging", "oib/telemetry": "oib-telemetry", "oib/grafana": "oib-grafana"}
 
@@ -76,7 +78,9 @@ class Commands:
             return found[0]
         units = {u: project(r, u) for u in FOLDERS.values() if u in stack.units(r)}
         m = {"docker": shutil.which("docker"), "prefix": prefix, "label": f"{dock.LABEL}={r.id}", "stage": f"{prefix}-stage", "log": str(self.log), "src": str(r.dir / "src"),
-             "volumes": {n: data(*where) for n, where in VOLUMES.items() if where[0] in units} | {"grafana_grafana-data": self.grafana},
+             "volumes": {n: data(*where) for n, where in VOLUMES.items() if where[0] in units} | {"grafana_grafana-data": self.grafana}
+             # VIB and Toolbox find their volumes through the containers
+             | {v: v for u, s in CONTAINERS.values() if u in ("vib", "shared") for v in volumes_of(r, u, [s])},
              "containers": {n: f"{prefix}-{u}-{s}-1" for n, (u, s) in CONTAINERS.items()},
              "projects": {f: {"file": str(units[u][0]), "name": units[u][1]["name"], "services": list(units[u][1]["services"])} if u else "" for f, u in FOLDERS.items() if u in units or not u}}
         (self.folder / "map.json").write_text(json.dumps(m))
@@ -274,6 +278,75 @@ class DEPS:
         self.c.must("deps", "restore", "CONFIRM=yes", f"FILE={self.file}")
 
 
+class VIB:
+    name, path = "VIB", "vib"
+
+    def __init__(self, r, c, now):
+        self.r, self.c, self.now, self.dir = r, c, now, r.dir / "src/vib"
+
+    def state(self):
+        return {"metrics": at(self.r, self.r.s["urls"]["vib"], "/api/v1/query", 'last_over_time({__name__=~"vib_.*"}[1d])', self.now)}
+
+    def back_up(self):
+        self.c.must(self.path, "backup")
+        self.file = newest(self.dir / "backups", "*-*[0-9]")
+
+    def damage(self):
+        bad = self.dir / "backups/damaged"
+        shutil.copytree(self.file, bad)
+        damaged(max(bad.glob("*.tar.gz"), key=lambda f: f.stat().st_size))
+        return self.c.make(self.path, "restore", f"BACKUP={bad.relative_to(self.dir)}", "YES=1")
+
+    def lose(self):
+        lose(self.r, "vib", "vib-victoriametrics", "vib-grafana")
+
+    def restore(self):
+        self.c.must(self.path, "restore", f"BACKUP={self.file.relative_to(self.dir)}", "YES=1")
+
+
+class Toolbox(VIB):
+    """The shared Grafana: accounts, tokens, and what Toolbox and people made in it."""
+    name, path = "Toolbox", "toolbox"
+
+    def __init__(self, r, c, now):
+        self.r, self.c, self.dir = r, c, r.dir / "src/toolbox"
+        repo = Path(__file__).parents[2]
+        (self.dir / "scripts").mkdir(parents=True)
+        shutil.copy(repo / "Makefile", self.dir)
+        shutil.copy(repo / "scripts/backup.sh", self.dir / "scripts")
+        self.iab = r.dir / "iab"
+        shutil.copy(self.iab / "iab.yaml", self.dir)
+        shutil.copytree(self.iab / ".iab", self.dir / ".iab")
+        # A person with a password, who isn't part of any configuration
+        self.person = basic("lab-person", r.secret("lab-person"))
+        stack.http(f"{r.s['urls']['grafana-shared']}/api/admin/users", {"name": "Lab person", "login": "lab-person", "password": r.secret("lab-person")},
+                   basic("admin", r.secret("grafana-shared")))
+
+    def state(self):
+        u, token = self.r.s["urls"]["grafana-shared"], self.r.s["secrets"]["token-shared"]
+        listed = lambda path: sorted(x["uid"] for x in get(f"{u}{path}", token) or []) or None
+        plan = stack.iab(self.r, "plan")[1]
+        try:
+            person = stack.http(f"{u}/api/user", auth=self.person)["login"]
+        except (RuntimeError, OSError):
+            person = None
+        return {"dashboards": listed("/api/search?limit=5000"), "data sources": listed("/api/datasources"), "a person's login": person,
+                "Toolbox's record": "nothing to do" if plan and all(x["action"] == "UNCHANGED" for x in plan["changes"]) else None}
+
+    def lose(self):
+        lose(self.r, "shared", "grafana")
+        shutil.rmtree(self.iab / ".iab")
+        shutil.rmtree(self.dir / ".iab")
+
+    def restore(self):
+        super().restore()
+        shutil.copytree(self.dir / ".iab", self.iab / ".iab")
+
+
+def basic(user, password):
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
 def again(r):
     """New containers have new ports."""
     stack.refresh(r)
@@ -333,7 +406,7 @@ def product(r, commands, kind):
 def scenario(r):
     from checks import bad, verify
     commands = Commands(r)
-    for kind in [k for k in (SIB, TIB, OIB, DEPS) if k.path in stack.products(r.s["profile"])]:
+    for kind in [k for k in (SIB, TIB, OIB, DEPS, VIB, Toolbox) if k.path in (*stack.products(r.s["profile"]), "toolbox")]:
         try:
             product(r, commands, kind)
         except (RuntimeError, OSError, KeyError, subprocess.SubprocessError) as e:
@@ -341,7 +414,7 @@ def scenario(r):
                 if n.startswith(f"backup: {kind.name}:") and n not in {c["name"] for c in r.s["checks"]}:
                     r.check(n, "FAIL", str(e)[-900:])
             # The next product needs running services
-            for unit in dict.fromkeys(u for f, u in FOLDERS.items() if u and f.startswith(kind.path)):
+            for unit in dict.fromkeys(u for f, u in [*FOLDERS.items(), ("vib", "vib"), ("toolbox", "shared")] if u and f.startswith(kind.path)):
                 stack.compose(r, unit, "up", "-d")
             again(r)
     last = []
@@ -356,4 +429,3 @@ def scenario(r):
         r.check(NAMES[-2], "FAIL", "; ".join(last[:3]) or e)
     calls = commands.log.read_text().splitlines() if commands.log.exists() else []
     r.check(NAMES[-1], "FAIL" if calls else "PASS", "; ".join(sorted(set(calls))[:5]))
-    r.check("backup: VIB", "SKIPPED", "VIB has no backup command", required=False)

@@ -154,7 +154,7 @@ class TestDecision(unittest.TestCase):
         good = [self.check("a", "PASS"), self.check("b", "PASS")]
         self.assertEqual(report.decide(good, ["a", "b"]), "READY")
         self.assertEqual(report.decide(good, ["a", "b", "never ran"]), "INCOMPLETE")
-        for result, want in (("FAIL", "NOT READY"), ("EMPTY_UNEXPECTED", "NOT READY"), ("SKIPPED", "INCOMPLETE"), ("UNKNOWN", "INCOMPLETE"), ("DEGRADED", "INCOMPLETE")):
+        for result, want in (("FAIL", "NOT READY"), ("EMPTY_UNEXPECTED", "NOT READY"), ("SKIPPED", "INCOMPLETE"), ("UNKNOWN", "INCOMPLETE"), ("DEGRADED", "NOT READY")):
             self.assertEqual(report.decide([good[0], self.check("b", result)], ["a", "b"]), want, result)
         self.assertEqual(report.decide([*good, self.check("extra", "SKIPPED", required=False)], ["a", "b"]), "READY")
 
@@ -184,6 +184,9 @@ class TestShim(unittest.TestCase):
         self.assertEqual(self.go("run", "--rm", "-v", "storage_loki-data:/data:ro", "alpine", "tar"),
                          ["run", "--label", "iab.lab.run=1", "--rm", "-v", "iab-lab-1-sib-loki:/data:ro", "alpine", "tar"])
         self.assertEqual(self.go("exec", "-i", "tib-collector", "python"), ["exec", "-i", "iab-lab-1-tib-tib-collector-1", "python"])
+        self.assertEqual(self.go("stop", "tib-collector"), ["stop", "iab-lab-1-tib-tib-collector-1"])
+        self.assertEqual(self.go("run", "--rm", "--network", "none", "-v", "iab-lab-1-sib-loki:/data", "alpine:3.22", "tar")[4:8],
+                         ["--network", "none", "-v", "iab-lab-1-sib-loki:/data"])
         self.assertEqual(self.go("volume", "create"), ["volume", "create", "--label", "iab.lab.run=1", "iab-lab-1-stage"])
         self.assertEqual(self.go("compose", "--env-file", "x", "-f", "compose-grafana.yaml", "stop", cwd="sib/storage"),
                          ["compose", "-f", "/f.json", "-p", "iab-lab-1-sib", "stop"])
@@ -196,7 +199,7 @@ class TestShim(unittest.TestCase):
         for args in (["run", "--rm", "-v", "somebody-elses:/data", "alpine", "rm"], ["run", "--rm", "-v", "/etc:/data", "alpine", "rm"],
                      ["run", "--rm", "-v", f"{self.src}/../../x:/data", "alpine", "rm"], ["run", "--privileged", "alpine", "sh"], ["run", "--rm", "ubuntu", "sh"],
                      ["exec", "sib-loki", "sh"], ["volume", "rm", "storage_loki-data"], ["volume", "prune", "-f"], ["system", "prune"], ["rm", "-f", "web-1"],
-                     ["stop", "tib-collector"], ["ps", "-a"], ["compose", "stop"]):
+                     ["stop", "web-1"], ["container", "rm", "tib-collector"], ["run", "--rm", "--network", "host", "alpine", "sh"], ["ps", "-a"], ["compose", "stop"]):
             with self.subTest(args), self.assertRaises(shim.Refused):
                 self.go(*args)
         for args in (["down", "-v"], ["-f", "other.yaml", "stop"], ["exec", "--privileged", "loki", "sh"], ["run", "-v", "/:/x", "loki"]):

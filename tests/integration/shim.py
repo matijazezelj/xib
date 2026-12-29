@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-IMAGES = ("alpine", "alpine:3.20")
+IMAGES = ("alpine", "alpine:3.20", "alpine:3.22")
 ABSENT = ""  # a part of the product that the lab doesn't run
 
 
@@ -39,6 +39,8 @@ def mount(m, spec):
         if not Path(source).resolve().is_relative_to(Path(m["src"]).resolve()):
             raise Refused(f"the folder {source} is outside this run")
         return spec
+    if source in m["volumes"].values():  # found through its container
+        return spec
     return lookup(m["volumes"], source, "volume") + ":" + rest
 
 
@@ -53,6 +55,8 @@ def run(m, args):
             out += [a, tool(m, args.pop(0))]
         elif a == "-v":
             out += [a, mount(m, args.pop(0))]
+        elif a == "--network" and args[0] == "none":
+            out += [a, args.pop(0)]
         elif a in IMAGES:
             return out + [a, *args]
         else:
@@ -105,7 +109,9 @@ def translate(m, args, cwd):
         flags = [x for x in rest[:1] if x == "-i"]
         rest = rest[len(flags):]
         return ["exec", *flags, lookup(m["containers"], rest[0], "container"), *rest[1:]]
-    if a in ("inspect", "pause", "unpause") and len(rest) == 1:
+    if args[:3] == ["container", "inspect", "-f"] and len(args) == 5:
+        return [*args[:4], lookup(m["containers"], args[4], "container")]
+    if a in ("inspect", "pause", "unpause", "stop", "start") and len(rest) == 1:
         return [a, lookup(m["containers"], rest[0], "container")]
     if args[:2] == ["rm", "-f"] and len(args) == 3:
         return ["rm", "-f", tool(m, args[2])]

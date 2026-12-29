@@ -23,7 +23,7 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 - A run deletes only what carries its label **and** is in its own state file.
 - Results have one vocabulary everywhere. READY is impossible while a required check is SKIPPED or UNKNOWN: that is INCOMPLETE.
 - Fixtures are made by hand. Smoke doesn't contact the internet except for image pulls.
-- Guest clocks are left alone. If a sensor loses events, the result is DEGRADED.
+- Guest clocks are left alone. If a sensor loses events, the result is DEGRADED and the run is NOT READY: such a server isn't protected, whatever the reason.
 
 ## Found by the lab, and fixed on local branches
 
@@ -61,7 +61,7 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 
 ## Not covered
 
-- Backup and restore of VIB, CIB, IIB and PIB: they have no command for it.
+- Backup and restore of CIB, IIB and PIB, which the lab doesn't run. Each has its own `make test-backup`.
 - CIB, IIB, PIB, NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab. CIB, IIB and PIB were fixed and tested in their own repositories only.
 - SIB's VictoriaLogs stack in the lab. Its Sensor Health queries are tested in SIB.
 - Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.

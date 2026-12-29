@@ -1,4 +1,4 @@
-.PHONY: up up-safe down restart logs build clean setup setup-sso smoke update pull-submodules policy
+.PHONY: up up-safe down restart logs build clean setup setup-sso smoke update pull-submodules policy backup restore
 
 # --build so a `make update` that moves a submodule actually redeploys its
 # code. Without it Compose reuses the existing image and the stack silently
@@ -51,6 +51,14 @@ update:
 # Clone submodules if this repo was checked out without --recurse-submodules
 pull-submodules:
 	git submodule update --init --recursive
+
+# The shared Grafana and Toolbox's own records. Stops Grafana for the copy.
+# The products have their own "make backup".
+backup:
+	@scripts/backup.sh backup
+
+restore:
+	@scripts/backup.sh restore "$(BACKUP)"
 
 clean:
 	docker compose down -v

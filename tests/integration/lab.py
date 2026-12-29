@@ -220,7 +220,7 @@ def down(r):
     r.check("cleanup", "FAIL" if left else "PASS", "; ".join(left))
     if "before" in r.s:
         other, crashed = dock.changed(r.s["before"], dock.snapshot())
-        r.check("isolation: nothing else on this Docker changed", "FAIL" if other else "DEGRADED" if crashed else "PASS",
+        r.check("isolation: nothing else on this Docker changed", "FAIL" if other else "UNKNOWN" if crashed else "PASS",
                 "; ".join(other[:10] + [f"{c} crashed and was restarted by Docker" for c in crashed]))
     r.s["phase"] = "removed"
     r.save()
