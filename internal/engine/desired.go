@@ -289,9 +289,11 @@ func overview(env string, rows []overviewRow) map[string]any {
 	for i, r := range rows {
 		y := i * 5
 		text := fmt.Sprintf("**%s** · catalogue %s · host %s\n\n", r.Name, r.Version, r.Host)
+		var links []string
 		for _, b := range r.Boards {
-			text += fmt.Sprintf("- [%s](/d/%s)\n", b[0], b[1])
+			links = append(links, fmt.Sprintf("[%s](/d/%s)", b[0], b[1]))
 		}
+		text += strings.Join(links, " · ") // a list of more than four would be cut off
 		add(map[string]any{"type": "text", "title": r.Label, "options": map[string]any{"mode": "markdown", "content": text}}, 0, y, 8)
 		qs := r.Overview.Stats
 		if r.Overview.LastSeen != nil {

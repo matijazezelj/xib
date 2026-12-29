@@ -4,3 +4,4 @@ __pycache__/
 .iab/
 /iab
 /dist/
+secrets/

@@ -606,7 +606,10 @@ func (a *app) statusCmd() *cobra.Command {
 			if h.Management == "reachable" {
 				r.State = "not found"
 				bad++
-			} else if o, ok := st.Observations[p.Host]; ok && json.Unmarshal(o.Data, &src) == nil {
+			} else if h.Management != "external" {
+				bad++
+			}
+			if o, ok := st.Observations[p.Host]; h.Management != "reachable" && ok && json.Unmarshal(o.Data, &src) == nil {
 				r.State = "stale"
 			}
 			for _, x := range src.Products {
