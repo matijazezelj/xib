@@ -3,8 +3,8 @@ package discover
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -45,10 +45,23 @@ type Product struct {
 }
 
 type Service struct {
-	Endpoint string `json:"endpoint,omitempty"`
-	Name     string `json:"name"`
-	State    string `json:"state"`
-	Exposure string `json:"exposure,omitempty"` // how other hosts could reach it
+	Endpoint  string `json:"endpoint,omitempty"`
+	Name      string `json:"name"`
+	State     string `json:"state"`
+	Exposure  string `json:"exposure,omitempty"` // how other hosts could reach it
+	Published bool   `json:"published"`          // on an address other than loopback
+}
+
+// Unreachable explains why a product's endpoint can't be used from another host, as last observed.
+func (h Host) Unreachable(product, endpoint string) string {
+	for _, p := range h.Products {
+		for _, s := range p.Services {
+			if p.Product == product && s.Endpoint == endpoint && s.Exposure != "" && !s.Published {
+				return s.Exposure
+			}
+		}
+	}
+	return ""
 }
 
 type container struct{ name, project, service, state, status, image, ports, dir string }
@@ -203,7 +216,8 @@ func describe(ctx context.Context, r transport.Runner, e *catalog.Entry, g []con
 		}
 		for _, d := range e.Datasources {
 			if d.Service == c.name || d.Service == c.service {
-				s.Endpoint, s.Exposure = d.ID, exposure(c.ports, d.Port)
+				s.Endpoint = d.ID
+				s.Exposure, s.Published = exposure(c.ports, d.Port)
 			}
 		}
 		p.Services = append(p.Services, s)
@@ -252,8 +266,8 @@ func version(ctx context.Context, r transport.Runner, e *catalog.Entry, g []cont
 	}
 }
 
-func exposure(ports string, port int) string {
-	want := "->" + itoa(port) + "/tcp"
+func exposure(ports string, port int) (string, bool) {
+	want := fmt.Sprintf("->%d/tcp", port)
 	res := "not published, only containers on its network reach it"
 	for _, p := range strings.Split(ports, ", ") {
 		addr, ok := strings.CutSuffix(p, want)
@@ -264,9 +278,7 @@ func exposure(ports string, port int) string {
 			res = "published on loopback only (" + addr + "), other hosts can't reach it"
 			continue
 		}
-		return "published on " + addr
+		return "published on " + addr, true
 	}
-	return res
+	return res, false
 }
-
-func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }

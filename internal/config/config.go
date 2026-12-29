@@ -242,7 +242,7 @@ func (c *Config) Validate() error {
 		seen[id] = k
 		for _, e := range Keys(p.Endpoints) {
 			if s := p.Endpoints[e].Shared; s != "" {
-				if err := checkShared(s); err != nil {
+				if err := CheckShared(s); err != nil {
 					bad("%s.endpoints.%s.shared: %v", at, e, err)
 				}
 			}
@@ -265,7 +265,8 @@ func webURL(s string) (*url.URL, error) {
 	return u, nil
 }
 
-func checkShared(s string) error {
+// CheckShared accepts an address that another machine or container can use.
+func CheckShared(s string) error {
 	host := ""
 	if strings.Contains(s, "://") {
 		u, err := webURL(s)

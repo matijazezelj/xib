@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -171,6 +170,24 @@ func (a *app) validateCmd() *cobra.Command {
 	}}
 }
 
+// explain adds what discovery already knows about endpoints that Grafana can't reach from another host.
+func explain(c *config.Config, st *engine.State, d *engine.Desired) {
+	for _, k := range config.Keys(c.Products) {
+		p := c.Products[k]
+		o, ok := st.Observations[p.Host]
+		var h discover.Host
+		if !ok || p.Grafana != "shared" || p.Host == c.Infrastructure.GrafanaHost() || json.Unmarshal(o.Data, &h) != nil {
+			continue
+		}
+		for _, e := range config.Keys(p.Endpoints) {
+			if why := h.Unreachable(p.Product, e); why != "" {
+				d.Notes = append(d.Notes, fmt.Sprintf("%s %s on %s was %s, seen %s. Unless something else forwards %s to it, open that path yourself and discover again",
+					k, e, p.Host, why, o.Time.Local().Format(time.DateTime), p.Endpoints[e].Shared))
+			}
+		}
+	}
+}
+
 func notes(w io.Writer, n []string) {
 	for _, x := range n {
 		fmt.Fprintln(w, "Note:", x)
@@ -224,13 +241,16 @@ func (a *app) hosts(c *config.Config, host, group string) ([]string, error) {
 }
 
 func (a *app) discoverCmd() *cobra.Command {
-	var host, group string
+	var host, group, trust string
 	c := &cobra.Command{Use: "discover", Short: "Look for In-a-Box products on the hosts in the configuration",
 		Long: "Asks Docker on each listed host for Compose names, states and ports. Reads no container\nenvironment, changes nothing, and only counts Compose projects it doesn't recognise.",
 		Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.load()
 			if err != nil {
 				return err
+			}
+			if trust != "" {
+				host = trust
 			}
 			names, err := a.hosts(c, host, group)
 			if err != nil {
@@ -258,7 +278,7 @@ func (a *app) discoverCmd() *cobra.Command {
 					}
 					continue
 				}
-				if seen && old.Identity != h.Identity {
+				if seen && old.Identity != h.Identity && trust == "" {
 					h.Changed = true
 					bad++
 					continue // the record of the trusted machine stays until the operator decides
@@ -282,6 +302,7 @@ func (a *app) discoverCmd() *cobra.Command {
 		}}
 	c.Flags().StringVar(&host, "host", "", "only this host")
 	c.Flags().StringVar(&group, "group", "", "only hosts in this group")
+	c.Flags().StringVar(&trust, "trust", "", "accept that this host is a new machine or Docker installation")
 	return c
 }
 
@@ -299,8 +320,7 @@ func showHosts(w io.Writer, hs []discover.Host) {
 		}
 		fmt.Fprintln(w, line)
 		if h.Changed {
-			fmt.Fprintln(w, "  This is not the Docker installation seen before. If you replaced the machine, remove the")
-			fmt.Fprintln(w, "  host from .iab/<environment>/state.json and discover again.")
+			fmt.Fprintf(w, "  This is not the Docker installation seen before. If you replaced it: iab discover --trust %s\n", h.Name)
 		}
 		if h.Stale {
 			fmt.Fprintf(w, "  Last seen %s, the following may be out of date:\n", h.Observed.Local().Format(time.DateTime))
@@ -343,6 +363,7 @@ func (a *app) planCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		explain(c, st, d)
 		p, err := engine.MakePlan(cmd.Context(), c, g, st, d, o)
 		if err != nil {
 			return err
@@ -422,6 +443,7 @@ func (a *app) applyCmd() *cobra.Command {
 			return err
 		}
 		defer st.Close()
+		explain(c, st, d)
 		p, err := engine.MakePlan(ctx, c, g, st, d, o)
 		if err != nil {
 			return err
@@ -553,6 +575,9 @@ func (a *app) statusCmd() *cobra.Command {
 		names, _ := a.hosts(c, "", "")
 		now := map[string]discover.Host{}
 		for _, h := range discover.Run(cmd.Context(), c, a.cat, names) {
+			if o, ok := st.Observations[h.Name]; ok && h.Management == "reachable" && o.Identity != h.Identity {
+				h.Management = "different machine" // its products are not the registered ones
+			}
 			now[h.Name] = h
 		}
 		bad := 0
@@ -627,12 +652,5 @@ func (a *app) statusCmd() *cobra.Command {
 func (a *app) versionCmd() *cobra.Command {
 	return &cobra.Command{Use: "version", Short: "Print the version", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error {
 		return a.print(map[string]string{"version": Version}, func(w io.Writer) { fmt.Fprintln(w, "iab", Version) })
-	}}
-}
-
-func (a *app) initCmd() *cobra.Command {
-	return &cobra.Command{Use: "init", Short: "Create a configuration", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
-		path, _ := filepath.Abs(a.file)
-		return fail(Failure, "not written yet: %s", path)
 	}}
 }

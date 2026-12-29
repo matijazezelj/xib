@@ -299,12 +299,15 @@ func overview(env string, rows []overviewRow) map[string]any {
 			q.Unit = "dateTimeFromNow"
 			qs = append([]catalog.Query{q}, qs...)
 		}
-		n := 0
-		for _, q := range qs {
-			src, ok := r.Sources[q.Source]
-			if !ok || n == 4 {
-				continue
-			}
+		qs = slices.DeleteFunc(slices.Clone(qs), func(q catalog.Query) bool { _, ok := r.Sources[q.Source]; return !ok })
+		qs = qs[:min(len(qs), 4)]
+		// A row is always 24 wide. Grafana moves panels up into a gap, next to another product.
+		row := panels[len(panels)-1].(map[string]any)["gridPos"].(map[string]any)
+		if len(qs) == 0 {
+			row["w"] = 24
+		}
+		for n, q := range qs {
+			src := r.Sources[q.Source]
 			ref := map[string]any{"type": src.Type, "uid": src.UID}
 			t := map[string]any{"refId": "A", "datasource": ref}
 			if src.Type == "grafana-postgresql-datasource" {
@@ -318,8 +321,7 @@ func overview(env string, rows []overviewRow) map[string]any {
 			}
 			add(map[string]any{"type": "stat", "title": r.Label + " · " + q.Title, "datasource": ref, "targets": []any{t},
 				"options":     map[string]any{"reduceOptions": map[string]any{"calcs": []any{"lastNotNull"}, "fields": "", "values": false}, "colorMode": "none", "graphMode": "none"},
-				"fieldConfig": map[string]any{"defaults": map[string]any{"unit": unit, "noValue": "Unknown"}, "overrides": []any{}}}, 8+n*4, y, 4)
-			n++
+				"fieldConfig": map[string]any{"defaults": map[string]any{"unit": unit, "noValue": "Unknown"}, "overrides": []any{}}}, 8+n*16/len(qs), y, (n+1)*16/len(qs)-n*16/len(qs))
 		}
 	}
 	return map[string]any{"uid": grafana.UID(env, "overview"), "id": nil, "title": "In-a-Box Overview (" + env + ")", "schemaVersion": 39,
