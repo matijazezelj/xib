@@ -168,7 +168,7 @@ def measure(r, label):
         number, unit = re.match(r"([\d.]+)(\w+)", x["MemUsage"]).groups()
         if x["PIDs"] != "0":  # stopped ones are listed too
             rows.append({"name": x["Name"].replace(f"iab-lab-{r.id}-", ""), "cpu_percent": float(x["CPUPerc"].rstrip("%")), "memory_mib": round(float(number) * units[unit], 1)})
-    out = {"label": label, "at": time.time(), "containers": rows, "running": len(rows), "grafanas": sum("grafana" in x["name"].rsplit("-", 2)[-2] for x in rows),
+    out = {"label": label, "at": time.time(), "containers": rows, "running": len(rows), "grafanas": sum(x["name"].endswith("grafana-1") and "mcp" not in x["name"] for x in rows),
            "memory_mib": round(sum(x["memory_mib"] for x in rows)), "cpu_percent": round(sum(x["cpu_percent"] for x in rows), 1)}
     r.s["usage"].append(out)
     r.save()

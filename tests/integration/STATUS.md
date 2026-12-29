@@ -8,11 +8,11 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | 2. Sensor health, event loss | Done. SIB 435f910, and 762fb75: a sensor on a full core that loses events is degraded even when the share looks small. |
 | 3. Reproducible lab, smoke profile | Done. `make lab-run` takes about 80 seconds. With the fixes READY, with released versions NOT READY for the original mistakes. |
 | 4. Detection noise, OIB ports, startup | Done. SIB 17a82aa and 375c6c8 (three exact exceptions), OIB cb88243, 65690ca, 313760f (ports, settings, clear verdict). |
-| 5. Deeper `iab verify`, shared Grafana, resources | Done. Three levels in `iab verify`. One shared Grafana instead of four: 1,096 instead of 2,281 MiB, 18 instead of 21 containers. |
-| 6. HIB scenarios | In work. `ai.py`, only with LIVE_AI=1. |
+| 5. Deeper `iab verify`, shared Grafana, resources | Done. Three levels in `iab verify`. One shared Grafana instead of four saved 892 to 1,331 MiB of 2,193 to 2,739 in three runs. |
+| 6. HIB scenarios | Done. Healthy, not enough evidence, outage, recovery, guarded tools and privacy pass live, in integration and full. There is no offline test of HIB's answers. |
 | 7. Contracts between products | Done for the integrations that exist, see below. |
-| 8. Full fleet, distributed, upgrade, soak | In work. Fleet runs. Distributed, upgrade and soak are written, not yet run. |
-| 9. CI, release readiness, docs, final report | In work. `lab.yml` is started by hand until the catalogue names fixed releases. |
+| 8. Full fleet, distributed, upgrade, soak | Distributed READY (510 s). Full READY, 62 of 62 checks (2,952 s), with LAB_CLOCK=tsc and LIVE_AI=1. Upgrade is part of integration and full. Soak: 30 minutes, see below. |
+| 9. CI, release readiness, docs, final report | Done, except that `lab.yml` is started by hand until the catalogue names fixed releases. |
 
 ## Decisions
 
@@ -58,3 +58,13 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 - VIB's `TRIVY_TIMEOUT` has the name of one of Trivy's own settings, with another unit. It affects only Trivy started by hand in the container.
 - On a shared Docker network, common service names such as `postgres` or `metrics` can clash between products.
 - NIB probably has the same slow tiles as VIB had. Not checked.
+
+## Not covered
+
+- Backup and restore. SIB has its own opt-in Docker test for it.
+- CIB, IIB, PIB, NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab. CIB, IIB and PIB were fixed and tested in their own repositories only.
+- SIB's VictoriaLogs stack in the lab. Its Sensor Health queries are tested in SIB.
+- Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.
+- mTLS between servers and SIB, and servers without Docker (native Falco and Alloy).
+- A missing product configuration as a fault. Toolbox's own tests cover invalid configurations.
+- The profiles on GitHub's runners. The workflow has never run.
