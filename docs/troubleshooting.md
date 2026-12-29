@@ -18,7 +18,7 @@ The dashboards of that product are held back, and the others are added. Fix the 
 
 - **Right after an installation:** VIB's tiles need about 20 minutes, in its own Grafana too. Choose "Last 1 hour" to see data sooner.
 - **TIB shows no matches:** if TIB started before VIB finished its first scan, it looks again after 6 hours. `docker restart tib-collector` makes it look now. For IIB and Authentik, it's `iib-monitor` and 15 minutes.
-- **SIB's Coding Agents** needs HIB, and **Fleet Overview** needs SIB's agents on other machines.
+- **SIB's Coding Agents** needs HIB and a collector for its events, see [Getting started](getting-started.md#coding-agents-with-hib), and **Fleet Overview** needs SIB's agents on other machines.
 - **OIB's Request Latency** needs one of its load tests.
 
 Compare with the product's own Grafana. If the panel is empty there too, the cause is in the product.

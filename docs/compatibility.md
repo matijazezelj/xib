@@ -19,7 +19,9 @@ VIB, CIB, IIB and PIB use the `prometheus` type, but the backend must be Victori
 
 **Grafana:** 13.4.0, and 13.2.0 with XIB. Others are untested.
 
-**Lab test:** everything on one Ubuntu 24.04 server (x86-64) with XIB, OIB and SIB, and `iab` on a Mac, over SSH. All 173 panels of the seven products return the same as in the products' own Grafanas, 135 of them with data. The others are empty in both, mostly because they need HIB, SIB's agents or a load test. XIB ran complete with Authentik. Its overview and containers were the same afterwards.
+**Lab test:** everything on one Ubuntu 24.04 server (x86-64) with XIB, OIB and SIB, and `iab` on a Mac, over SSH. All 173 panels of the seven products return the same as in the products' own Grafanas, 135 of them with data. The others are empty in both, mostly because they need HIB (tested later, see below), SIB's agents or a load test. XIB ran complete with Authentik. Its overview and containers were the same afterwards.
+
+**HIB 0.6.0:** real Claude Code sessions on the same server, collected by SIB. All 17 panels of SIB's Coding Agents dashboard had data. HIB's sandbox didn't run, because Ubuntu 24.04 blocks it by default. HIB has no entry of its own in the catalogue, its data is in SIB.
 
 **Several hosts:** a separate server over SSH, and three Docker daemons in containers on one machine. A Grafana that reads products on another machine was tested through an SSH tunnel only, not directly over a network.
 

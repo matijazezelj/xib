@@ -111,6 +111,14 @@ products:
 
 ![Runtime events from SIB](images/sib.png)
 
+### Coding agents, with HIB
+
+[HIB](https://github.com/matijazezelj/hib) runs Claude Code and Codex with approvals and an event log. SIB collects that log, and its Coding Agents dashboard shows it next to what Falco saw. The dashboard comes with SIB, so `iab` needs nothing extra. Set up the collection as [SIB describes](https://github.com/matijazezelj/sib/blob/main/docs/hib-integration.md), and turn on its Falco rules for coding agents.
+
+![Coding agents watched by HIB and Falco](images/hib.png)
+
+### Ports
+
 XIB, OIB and SIB want some of the same ports. If they share a machine, set `GRAFANA_PORT`, `LOKI_PORT` and `PROMETHEUS_PORT` in the `.env` of OIB or SIB before you install them.
 
 If something doesn't work, see [Troubleshooting](troubleshooting.md).
