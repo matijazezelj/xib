@@ -83,8 +83,12 @@ func TestCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var all []*catalog.Entry
 	for _, id := range c.IDs() {
-		e := c[id]
+		all = append(all, c[id].Versions()...)
+	}
+	for _, e := range all {
+		id := e.Product.ID + " " + e.Source.Version
 		m := Mapping{Sources: map[string]Ref{}, Boards: map[string]string{}, Tag: "t"}
 		own := map[string]bool{}
 		for _, s := range e.Datasources {

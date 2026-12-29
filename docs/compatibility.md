@@ -15,7 +15,9 @@ Not in the catalogue: SIB with VictoriaLogs and NIB (they need a Grafana plugin)
 
 VIB, CIB, IIB and PIB use the `prometheus` type, but the backend must be VictoriaMetrics. So must TIB's: its queries use MetricsQL.
 
-**Grafana:** 13.4.0. Others are untested.
+**Grafana:** 13.4.0, and 13.2.0 with XIB. Others are untested.
+
+**XIB:** the last XIB commit before the Toolbox, imported into its own Grafana 13.2.0. 45 panels match the products' dashboards on XIB's data sources, 39 of them with data, most of it made up. Authentik and the products' own Grafanas weren't running. Import over SSH is untested.
 
 **Several hosts:** three Docker daemons with real SSH, in containers on one machine. Not separate machines, and not TLS between them.
 

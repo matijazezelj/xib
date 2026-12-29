@@ -63,6 +63,15 @@ func Checksums(dir string, files []string) (Command, error) {
 	return Command{args}, nil
 }
 
+// Settings prints chosen lines of an .env file. The keys are fixed, so a secret can't be asked for.
+func Settings(dir string) (Command, error) {
+	p := strings.TrimRight(dir, "/") + "/.env"
+	if !pathRE.MatchString(p) || strings.Contains(p, "..") {
+		return Command{}, errors.New("path is not allowed")
+	}
+	return Command{[]string{"grep", "-E", "^(BIND_ADDR|XIB_GRAFANA_PORT)=", "--", p}}, nil
+}
+
 // Shell quotes each argument, because ssh passes one string to the remote shell.
 func (c Command) Shell() string {
 	q := make([]string, len(c.args))

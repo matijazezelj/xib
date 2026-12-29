@@ -16,6 +16,8 @@ flowchart LR
 
 **Dashboards are pinned.** Each manifest names a commit, and each dashboard has a checksum that is checked at start. To update a product, change `version` and `revision` in `catalogue/<product>/in-a-box.yaml`, then run `go run ./tools/catalogue -repos DIR` with clones of the products.
 
+**Older versions stay while they are in use.** `catalogue/<product>@<commit>` holds one. Discovery compares the installed files with every version, because new dashboards on an old product would show empty panels.
+
 **Manifests are data.** They can't contain commands. An unknown field, data source type or path is an error.
 
 **References are resolved, not replaced as text.** SIB and OIB both call their data sources `loki` and `prometheus`, so every reference is rewritten to a UID of that instance: panels, variables, annotations, links and Explore links. One that can't be resolved stops the plan. Library panels, exported dashboards with inputs and data source variables are refused.

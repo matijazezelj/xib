@@ -6,7 +6,7 @@ One Grafana for the In-a-Box products you already run, on one machine or several
 
 > This repository was XIB, Security in a Box. That stack still works the same way, see [Security Posture](docs/security-posture.md). The repository keeps its name for now.
 
-**Status: early.** `iab` works with products and a Grafana that exist already. It can't install products, run its own Grafana or import an XIB installation yet. See [what is tested](docs/compatibility.md).
+**Status: early.** `iab` works with products and a Grafana that exist already. It can't install products or run its own Grafana yet. See [what is tested](docs/compatibility.md).
 
 ## Try it
 
@@ -22,6 +22,8 @@ go build ./cmd/iab
 ```
 
 Grafana needs a service account token in a file only you can read (`chmod 600`). In Grafana OSS the account needs the Admin role, because only that role may manage data sources.
+
+Already running XIB? `./iab import xib --dir ~/xib` writes the configuration for you, see [Security Posture](docs/security-posture.md#use-it-with-iab).
 
 A minimal `iab.yaml`:
 

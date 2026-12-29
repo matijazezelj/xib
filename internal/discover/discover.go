@@ -228,42 +228,57 @@ func describe(ctx context.Context, r transport.Runner, e *catalog.Entry, g []con
 
 // version compares the installed dashboard files with the catalogue. Containers carry no version.
 func version(ctx context.Context, r transport.Runner, e *catalog.Entry, g []container, p *Product) {
-	var files, sums []string
-	for _, d := range e.Dashboards {
-		files, sums = append(files, d.Path), append(sums, d.SHA256)
-	}
 	tried := map[string]bool{}
 	for _, c := range g {
 		// Products made of several Compose projects keep the dashboards one level up.
-		for _, dir := range []string{c.dir, path.Dir(c.dir)} {
+		for _, dir := range []string{c.dir, path.Dir(c.dir), path.Join(c.dir, e.Product.ID)} {
 			if c.dir == "" || dir == "/" || tried[dir] {
 				continue
 			}
 			tried[dir] = true
-			cmd, err := transport.Checksums(dir, files)
-			if err != nil {
-				continue
+			x, found := Installed(ctx, r, e, dir)
+			if x != nil {
+				p.Version, p.Confidence, p.Dashboards = x.Source.Version, "high", "stock"
+				p.Evidence = append(p.Evidence, "its dashboard files are those of "+x.Source.Version)
+				return
 			}
-			out, err := r.Run(ctx, cmd)
-			if err != nil {
-				continue
-			}
-			same := 0
-			for i, l := range strings.Split(strings.TrimSpace(out), "\n") {
-				if i < len(sums) && strings.HasPrefix(l, sums[i]+" ") {
-					same++
-				}
-			}
-			if same == len(sums) {
-				p.Version, p.Confidence, p.Dashboards = e.Source.Version, "high", "stock"
-				p.Evidence = append(p.Evidence, "its dashboard files are those of "+e.Source.Version)
-			} else {
+			if found {
 				p.Dashboards = "modified"
-				p.Evidence = append(p.Evidence, "its dashboard files differ from "+e.Source.Version+": another version, or edited")
+				p.Evidence = append(p.Evidence, "its dashboard files match no version in the catalogue: another version, or edited")
+				return
 			}
-			return
 		}
 	}
+}
+
+// Installed finds the version whose dashboards are in dir. found is true if there are
+// dashboards of this product that match none.
+func Installed(ctx context.Context, r transport.Runner, e *catalog.Entry, dir string) (x *catalog.Entry, found bool) {
+	for _, x := range e.Versions() {
+		var files []string
+		for _, d := range x.Dashboards {
+			files = append(files, d.Path)
+		}
+		cmd, err := transport.Checksums(dir, files)
+		if err != nil {
+			return nil, false
+		}
+		out, err := r.Run(ctx, cmd)
+		if err != nil {
+			continue // a file of this version is missing
+		}
+		found = true
+		same := 0
+		for i, l := range strings.Split(strings.TrimSpace(out), "\n") {
+			if i < len(files) && strings.HasPrefix(l, x.Dashboards[i].SHA256+" ") {
+				same++
+			}
+		}
+		if same == len(files) {
+			return x, true
+		}
+	}
+	return nil, found
 }
 
 func exposure(ports string, port int) (string, bool) {

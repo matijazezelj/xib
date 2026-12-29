@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -91,7 +92,21 @@ var (
 
 type Entry struct {
 	Manifest
+	Older []*Entry // versions that are still in use, from directories named ID@NAME
 	files map[string][]byte
+}
+
+// Versions lists the newest version first.
+func (e *Entry) Versions() []*Entry { return append([]*Entry{e}, e.Older...) }
+
+// Version finds an exact version. An empty one means the newest.
+func (e *Entry) Version(v string) *Entry {
+	for _, x := range e.Versions() {
+		if v == "" || strings.TrimPrefix(v, "v") == x.Source.Version {
+			return x
+		}
+	}
+	return nil
 }
 
 type Catalog map[string]*Entry
@@ -177,7 +192,8 @@ func Load(root fs.FS) (Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("catalogue %s: %w", d.Name(), err)
 		}
-		if m.Product.ID != d.Name() {
+		id, _, older := strings.Cut(d.Name(), "@")
+		if m.Product.ID != id {
 			return nil, fmt.Errorf("catalogue %s: manifest is for %q", d.Name(), m.Product.ID)
 		}
 		e := &Entry{Manifest: *m, files: map[string][]byte{}}
@@ -191,7 +207,15 @@ func Load(root fs.FS) (Catalog, error) {
 			}
 			e.files[b.Path] = raw
 		}
-		c[m.Product.ID] = e
+		if !older {
+			c[id] = e
+			continue
+		}
+		// ReadDir sorts by name, so the newest version is loaded already.
+		if c[id] == nil || c[id].Version(m.Source.Version) != nil {
+			return nil, fmt.Errorf("catalogue %s: no newer version, or the same one twice", d.Name())
+		}
+		c[id].Older = append(c[id].Older, e)
 	}
 	return c, nil
 }

@@ -45,7 +45,7 @@ products:
         shared: http://deps.example.internal:8428
 ```
 
-`iab info PRODUCT` lists the endpoints of a product. Dashboards of an endpoint you leave out are skipped, and the plan says so. Paths are relative to the file.
+`iab info PRODUCT` lists the endpoints of a product. Dashboards of an endpoint you leave out are skipped, and the plan says so. `version` picks an older version from the catalogue, if you don't run the newest. Paths are relative to the file.
 
 ## Secrets
 
@@ -56,6 +56,7 @@ The file holds paths, never values. A secret file that others can read is refuse
 | Command | What it does |
 |---|---|
 | `init` | Asks questions and writes the file. `--plain` works line by line |
+| `import xib` | Writes the file from an existing XIB. `--dir`, `--ssh`, `--grafana-url` |
 | `validate` | Checks the file without contacting anything |
 | `list`, `info PRODUCT` | Show the catalogue |
 | `discover` | Looks for products. `--host`, `--group`, `--trust HOST` for a replaced machine |

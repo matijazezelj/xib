@@ -99,7 +99,7 @@ func (a *app) root() *cobra.Command {
 	f.BoolVar(&a.json, "json", false, "print JSON on standard output")
 	f.BoolVar(&a.batch, "non-interactive", false, "never ask, fail instead")
 	f.Bool("no-color", false, "accepted for scripts; output has no colour outside the wizard")
-	r.AddCommand(a.initCmd(), a.validateCmd(), a.listCmd(), a.infoCmd(), a.discoverCmd(), a.planCmd(), a.applyCmd(), a.statusCmd(), a.verifyCmd(), a.versionCmd())
+	r.AddCommand(a.initCmd(), a.validateCmd(), a.listCmd(), a.infoCmd(), a.discoverCmd(), a.planCmd(), a.applyCmd(), a.statusCmd(), a.verifyCmd(), a.versionCmd(), a.importCmd())
 	return r
 }
 
@@ -171,12 +171,21 @@ func (a *app) validateCmd() *cobra.Command {
 }
 
 // explain adds what discovery already knows about endpoints that Grafana can't reach from another host.
-func explain(c *config.Config, st *engine.State, d *engine.Desired) {
+func (a *app) explain(c *config.Config, st *engine.State, d *engine.Desired) {
 	for _, k := range config.Keys(c.Products) {
 		p := c.Products[k]
 		o, ok := st.Observations[p.Host]
 		var h discover.Host
-		if !ok || p.Grafana != "shared" || p.Host == c.Infrastructure.GrafanaHost() || json.Unmarshal(o.Data, &h) != nil {
+		if !ok || p.Grafana != "shared" || json.Unmarshal(o.Data, &h) != nil {
+			continue
+		}
+		want := a.cat[p.Product].Version(p.Version).Source.Version
+		for _, x := range h.Products {
+			if x.Product == p.Product && x.Dashboards == "stock" && x.Version != want {
+				d.Notes = append(d.Notes, fmt.Sprintf("%s on %s is version %s, but the dashboards are for %s. Set version: %s", k, p.Host, x.Version, want, x.Version))
+			}
+		}
+		if p.Host == c.Infrastructure.GrafanaHost() {
 			continue
 		}
 		for _, e := range config.Keys(p.Endpoints) {
@@ -222,6 +231,9 @@ func (a *app) infoCmd() *cobra.Command {
 				fmt.Fprintf(w, "  %s\t%s\tservice %s, port %d\n", s.ID, s.Type, s.Service, s.Port)
 			}
 			fmt.Fprintf(w, "\nDashboards: %d\n", len(e.Dashboards))
+			for _, x := range e.Older {
+				fmt.Fprintf(w, "Older version: %s\n", x.Source.Version)
+			}
 			notes(w, e.Notes)
 		})
 	}}
@@ -363,7 +375,7 @@ func (a *app) planCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		explain(c, st, d)
+		a.explain(c, st, d)
 		p, err := engine.MakePlan(cmd.Context(), c, g, st, d, o)
 		if err != nil {
 			return err
@@ -443,7 +455,7 @@ func (a *app) applyCmd() *cobra.Command {
 			return err
 		}
 		defer st.Close()
-		explain(c, st, d)
+		a.explain(c, st, d)
 		p, err := engine.MakePlan(ctx, c, g, st, d, o)
 		if err != nil {
 			return err

@@ -69,8 +69,10 @@ func Build(c *config.Config, cat catalog.Catalog) (*Desired, error) {
 		if !ok {
 			return nil, fmt.Errorf("products.%s: %q is not in the catalogue, see: iab list", k, p.Product)
 		}
-		if p.Version != "" && strings.TrimPrefix(p.Version, "v") != e.Source.Version {
-			return nil, fmt.Errorf("products.%s: version %s is not in this catalogue, which has %s %s", k, p.Version, p.Product, e.Source.Version)
+		if x := e.Version(p.Version); x != nil {
+			e = x
+		} else {
+			return nil, fmt.Errorf("products.%s: version %s is not in this catalogue, see: iab info %s", k, p.Version, p.Product)
 		}
 		if p.Grafana != "shared" {
 			continue

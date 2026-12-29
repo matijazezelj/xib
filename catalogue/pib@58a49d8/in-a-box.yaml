@@ -1,0 +1,39 @@
+schema_version: 1
+product:
+  id: pib
+  name: PKI in a Box
+  short: PIB
+  category: Identity and Certificates
+  description: step-ca certificate authority and certificate expiry monitoring.
+  capabilities: [certificate-monitoring]
+source:
+  repository: https://github.com/matijazezelj/pib
+  version: 0.0.0-58a49d8
+  revision: 58a49d80912178c80e1193945b17d58a9cc18a11
+recognise:
+  services: [pib-monitor, pib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: pib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: pib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/pib-overview.json
+    sha256: b04890d3f4fd29938b6b59e1bfc396914dbb8dbafa4e279ee6d7fe94392e8a71
+overview:
+  last_seen:
+    title: Last scan
+    source: metrics
+    expr: 'max(last_over_time(pib_last_scan_timestamp[7d]))'
+  stats:
+    - title: Expiring in 30 days
+      source: metrics
+      expr: 'last_over_time(pib_certs_expiring_warning[8h])'
+    - title: Expired
+      source: metrics
+      expr: 'last_over_time(pib_certs_expired[8h])'
+notes:
+  - The commit XIB pinned until the Toolbox.
