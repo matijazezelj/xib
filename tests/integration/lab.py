@@ -176,7 +176,7 @@ def up(profile):
     r = Run.new(profile)
     r.say(f"Run {r.id}, profile {profile}")
     r.s["before"] = dock.snapshot()
-    r.s["environment"] = have | {"system": platform.system(), "machine": platform.machine(), "kernel": platform.release(),
+    r.s["environment"] = have | {"options": " ".join(f"{k}={os.environ[k]}" for k in ("LIVE_AI", "LAB_CLOCK", "DURATION") if os.getenv(k)) or "none", "system": platform.system(), "machine": platform.machine(), "kernel": platform.release(),
                                  "docker": dock.docker("version", "--format", "{{.Server.Version}}"),
                                  "compose": dock.docker("compose", "version", "--short"), "python": platform.python_version()}
     r.save()
