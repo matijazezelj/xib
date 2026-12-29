@@ -23,11 +23,27 @@ The report is in `artifacts/lab/<run>/report.md`. It ends in one of three decisi
 |---|---|---|
 | `smoke` | Docker with 3 GB of memory, Go | SIB's storage, VIB's storage and TIB with made-up data. Dashboards, their numbers, parity with the products' own Grafanas, stale feed, outage and recovery, changed dashboards, removal of a product |
 
-Other profiles are planned, see [STATUS.md](STATUS.md). `lab-doctor` refuses what isn't there.
+| `integration` | About 20 minutes, 8 GB | Everything in smoke. OIB and its demo shop with real requests, logs and traces, DEPS, a real VIB scan whose packages reach DEPS and TIB. A stopped Redis, restarts of every store, lost and repeated alerts, sensor states, an apply that is killed halfway, a wrong token, an upgrade from the released dashboards, and one shared Grafana compared with one per product |
+| `full` | Linux with `/dev/kvm`, 24 GB, a user with ID 1000 | Everything in integration, plus three virtual machines with real Falco and Alloy, installed by SIB's own playbook |
+| `distributed` | Linux with `/dev/kvm`, 16 GB | SIB, VIB with TIB, and Grafana with Toolbox on three servers. One server is switched off and comes back |
+| `soak` | As integration | Steady traffic: `make lab-soak DURATION=2h`. Looks for lost data, restarts and growing memory |
+
+A pass says something only about its own profile. `lab-doctor` refuses what isn't there.
+
+### Options
+
+| Variable | Effect |
+|---|---|
+| `KEEP_LAB=1` | Leaves the lab running and prints its addresses |
+| `LAB_SOURCES` | Tests local commits, see below |
+| `LIVE_AI=1` | HIB explains a healthy stack, a stopped Redis, the recovery, and a question that the data can't answer. It needs `hib` and a login for Claude, and costs money. Without it, AI is not tested, and the report says so |
+| `LAB_CLOCK=tsc` | Starts the virtual machines with `tsc=reliable clocksource=tsc` |
+
+**`LAB_CLOCK`**: in a virtual machine inside another one, reading the clock can become a system call. Falco then records its own clock reads, uses a full core and loses events. The lab reports this as DEGRADED, so the run ends INCOMPLETE. The option avoids it. It tells the guest to trust the processor's clock unchecked, so it is meant for these disposable machines and is never a recommendation for real ones.
 
 ## Step by step
 
-`make lab-up`, `lab-seed`, `lab-test`, `lab-report` and `lab-down` do the parts of `lab-run`. `lab-test` can be repeated. `KEEP_LAB=1 make lab-run` leaves the lab running and prints its addresses. `make lab-clean` removes every run that is left, also after a crash.
+`make lab-up`, `lab-seed`, `lab-test`, `lab-report` and `lab-down` do the parts of `lab-run`. `lab-test` can be repeated. `make lab-clean` removes every run that is left, also after a crash.
 
 ## Testing a change before its release
 
@@ -47,6 +63,8 @@ Toolbox is then built with the dashboards of those commits. Only commits are tes
 - A resource is removed only if it has the run's label and is in the run's own records.
 - Before and after a run, the lab compares all other containers, volumes and networks. A difference fails the run, also when somebody else made it.
 - Passwords are made for each run. Artifacts are masked, then searched for them.
+- Whatever needs a kernel or privileges (Falco, Alloy) runs only inside the lab's own virtual machines.
+- The suspicious commands of the detection test do nothing: they name addresses, folders and modules that don't exist.
 - It contacts GitHub and image registries. Threat feeds are made up and served locally.
 
 ## Files
@@ -57,9 +75,15 @@ Toolbox is then built with the dashboards of those commits. Only commits are tes
 | `dock.py` | Isolation and removal |
 | `stack.py` | Fetching and starting products, faults |
 | `seed.py` | Made-up data, and the expected numbers counted from it |
+| `fakes.py` | A stand-in for Falco's metrics, and one for the Docker API with a few made-up images |
+| `fleet.py`, `vm/` | Virtual machines, real sensors, detection tests, interruptions |
+| `distributed.py` | Products on separate servers |
+| `ai.py` | The scenarios with a live HIB |
 | `checks.py` | The checks of each profile, and which are required |
 | `report.py` | Artifacts, masking, decision |
 | `test_lab.py` | Tests of the lab itself, without Docker: `make lab-self-test` |
+
+Pictures of the dashboards are in `screenshots/`. They are for people. No check depends on them.
 
 Expected numbers must come from `seed.py` or another source outside the product, never from the query that is being tested.
 

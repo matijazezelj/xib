@@ -13,7 +13,9 @@ import urllib.request
 from collections import Counter
 
 import ai
+import distributed
 import dock
+import fleet
 import seed as data
 import stack
 
@@ -22,6 +24,10 @@ FINE = ("PASS", "EMPTY_EXPECTED", "NOT_APPLICABLE")
 
 def verify(r, contract=None, level="correctness", name="verify"):
     """iab's own verification against the contract."""
+    try:
+        data.heartbeat(r.s["urls"]["loki"], time.time())
+    except OSError:
+        pass  # Loki may be stopped on purpose. The verification itself reports that
     f = r.dir / "iab" / f"{name}.yaml"
     f.write_text(json.dumps(contract or r.s["contract"], ensure_ascii=False))
     code, answer, message = stack.iab(r, "verify", "--level", level, "--contract", str(f))
@@ -81,6 +87,9 @@ def dashboards(r):
     answer = r.s["verified"]
     for level in ("connectivity", "parity", "correctness"):
         problems, n = bad(answer, level), sum(c["level"] == level for c in answer["checks"])
+        if not n:
+            r.check(f"dashboards: {level}", "SKIPPED", "nothing to compare in this profile", required=False)
+            continue
         worst = [c["result"] for c in answer["checks"] if c["level"] == level and c["result"] not in FINE]
         result = "FAIL" if {"FAIL", "EMPTY_UNEXPECTED"} & set(worst) else worst[0] if worst else "PASS"
         r.check(f"dashboards: {level}", result, f"{len(problems)} of {n}: " + "; ".join(problems[:12]) if problems else f"{n} checks", time.time() - t)
@@ -448,6 +457,28 @@ def interrupted(r):
     r.check("an interrupted apply can be finished", "PASS" if done and unfinished else "FAIL", message[-300:] if code else "" if unfinished else "iab was faster than the interruption")
 
 
+def upgrade(r):
+    """The released Toolbox installs the released dashboards. The one under test must bring them up to date."""
+    name = "an upgrade from the released dashboards gives the right numbers"
+    if not stack.candidates():
+        return r.check(name, "SKIPPED", "nothing to upgrade to: LAB_SOURCES names no commit", required=False)
+    stack.build_iab(r, "iab-released", released=True)
+    stack.iab(r, "apply", "--yes", "--remove")
+    stack.config(r, ["tib"])
+    stack.iab(r, "apply", "--yes", "--remove")
+    stack.config(r)
+    code, _, message = stack.iab(r, "apply", "--yes", binary="iab-released")
+    if code:
+        return r.check(name, "FAIL", f"the released version: {message[-300:]}")
+    old = len(bad(verify(r)[1], "correctness"))
+    r.event(f"released dashboards are in place, {old} numbers are wrong")
+    plan = stack.iab(r, "plan")[1]
+    updates = sum(c["action"] == "UPDATE" for c in plan["changes"])
+    code, _, message = stack.iab(r, "apply", "--yes")
+    left = [] if code else bad(verify(r)[1], "correctness")
+    r.check(name, "FAIL" if code or left or not updates else "PASS", message[-300:] if code else "; ".join(left[:3]) or f"{updates} dashboards updated, wrong numbers before: {old}, after: 0")
+
+
 def bad_token(r):
     f = r.dir / "iab/token-shared"
     good = f.read_text()
@@ -504,14 +535,39 @@ def soak(r):
     r.check("soak: memory doesn't keep growing", "UNKNOWN" if "too short" in " ".join(more) else "DEGRADED" if more else "PASS", "; ".join(more))
 
 
+def pictures(r):
+    """What an operator sees, made by Grafana itself. For the report: nothing is judged by a picture."""
+    name = "pictures of the dashboards"
+    stack.compose(r, "shared", "up", "-d", "--quiet-pull", "renderer")
+    url, auth = r.s["urls"]["grafana-shared"], {"Authorization": "Bearer " + r.s["secrets"]["token-shared"]}
+    folder, missing = r.dir / "pictures", []
+    folder.mkdir(exist_ok=True)
+    wanted = [("sib-risk-scores", 1400), ("sib-sensor-health", 700), ("mitre-attack", 1200), ("vib-overview", 1400), ("tib-overview", 1200), ("deps-exposure", 1200), ("oib-internals", 1400)]
+    have = {d["uid"] for d in stack.http(f"{url}/api/search?type=dash-db&limit=500", auth=auth["Authorization"])}
+    for uid, height in [w for w in wanted if w[0] in have]:
+        def shoot():
+            q = urllib.request.Request(f"{url}/render/d/{uid}?width=1500&height={height}&kiosk=true&tz=UTC", headers=auth)
+            with urllib.request.urlopen(q, timeout=90) as x:
+                body = x.read()
+            return body if body[:4] == b"\x89PNG" else None
+        try:
+            (folder / f"{uid}.png").write_bytes(stack.wait(f"a picture of {uid}", shoot, 60))
+        except RuntimeError as e:
+            missing.append(str(e)[:150])
+    stack.compose(r, "shared", "stop", "renderer")
+    r.check(name, "UNKNOWN" if missing else "PASS", "; ".join(missing) or f"{len(list(folder.glob('*.png')))} in screenshots/", required=False)
+
+
 SMOKE = [("provision", provision), ("stale feed", stale_feed), ("dashboards", dashboards), ("self-test", self_test),
          ("outage", outage), ("removal", removal), ("resources", resources)]
-INTEGRATION = SMOKE[:-1] + [("shop", shop), ("tiles", tiles), ("HIB", ai.scenarios), ("redis outage", redis_outage), ("delivery", delivery), ("sensors", sensors), ("restarts", restarts),
-                            ("shared only", shared_only), ("interrupted apply", interrupted), ("wrong token", bad_token),
+INTEGRATION = SMOKE[:-1] + [("shop", shop), ("tiles", tiles), ("HIB", ai.scenarios), ("redis outage", redis_outage), ("delivery", delivery), ("sensors", sensors), ("pictures", pictures), ("restarts", restarts),
+                            ("shared only", shared_only), ("interrupted apply", interrupted), ("wrong token", bad_token), ("upgrade", upgrade),
                             ("real scan", real_scan),  # last, it changes VIB's numbers
                             ("supply chain", supply_chain), ("resources", resources)]
 SOAK = [("provision", provision), ("stale feed", stale_feed), ("soak", soak), ("resources", resources)]
-PROFILES = {"smoke": SMOKE, "integration": INTEGRATION, "soak": SOAK}
+FULL = [s for s in INTEGRATION if s[0] not in ("real scan", "supply chain", "resources")] + fleet.STEPS + INTEGRATION[-3:]
+PROFILES = {"smoke": SMOKE, "integration": INTEGRATION, "soak": SOAK, "full": FULL,
+            "distributed": [("provision", provision), ("separate", distributed.separate), ("dashboards", dashboards), ("server lost", distributed.server_lost)]}
 ALWAYS = ["cleanup", "isolation: nothing else on this Docker changed", "no secrets in the artifacts"]
 REQUIRED = {"smoke": ["apply", "a second apply has nothing to do", "detects a stale feed", "dashboards: connectivity", "dashboards: parity",
                       "dashboards: correctness", "detects a wrong vulnerability count", "detects an unexpected empty panel",
@@ -528,6 +584,8 @@ REQUIRED["integration"] = REQUIRED["smoke"] + (ai.NAMES if os.getenv("LIVE_AI") 
     "an interrupted apply can be finished", "a wrong token is refused clearly"]
 
 
+REQUIRED["full"] = REQUIRED["integration"] + fleet.REQUIRED
+REQUIRED["distributed"] = distributed.REQUIRED
 REQUIRED["soak"] = ["apply", "soak: every request gets its expected answer", "soak: every alert reaches Loki once", "soak: the numbers stay right",
                     "soak: no container restarted", "soak: memory doesn't keep growing", "no container ran out of memory"]
 

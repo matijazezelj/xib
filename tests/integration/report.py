@@ -3,6 +3,7 @@
 import getpass
 import json
 import re
+import shutil
 import socket
 import subprocess
 import time
@@ -16,7 +17,9 @@ import dock
 SCHEMA = 1
 BLOCKS = ("FAIL", "EMPTY_UNEXPECTED")
 OPEN = ("UNKNOWN", "SKIPPED", "DEGRADED")
-SCOPE = {"soak": "Soak runs steady traffic for hours and looks for lost data, restarts and growing memory. It doesn't break anything on purpose.",
+SCOPE = {"distributed": "Distributed runs SIB, VIB and TIB with made-up data on three servers with their own kernels. It has no sensors and no OIB.",
+         "full": "Full adds three virtual machines with real Falco and Alloy on their own kernels. AI is covered only with LIVE_AI=1.",
+         "soak": "Soak runs steady traffic for hours and looks for lost data, restarts and growing memory. It doesn't break anything on purpose.",
          "integration": "Integration runs real services on one Docker, without the collectors that need the host, and without real sensors, virtual machines or AI. It says nothing about those.",
          "smoke": "Smoke uses made-up data and no real sensors, scanners, traffic or AI. It says nothing about those."}
 
@@ -45,6 +48,11 @@ def logs(r):
         put(r, f"logs/{name}.log", x.stdout + x.stderr)
     for f in (r.dir / "hib").glob("*.md"):
         put(r, f"hib/{f.name}", f.read_text())
+    for f in (r.dir / "pictures").glob("*.png"):
+        (r.artifacts / "screenshots").mkdir(parents=True, exist_ok=True)
+        shutil.copy(f, r.artifacts / "screenshots")
+    if (f := r.dir / "fleet/deploy.txt").exists():
+        put(r, "logs/fleet-deploy.log", f.read_text())
 
 
 def decide(checks, required):

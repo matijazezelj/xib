@@ -5,14 +5,14 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | Slice | State |
 |---|---|
 | 1. Inventory, dashboard totals | Done. SIB `fix/lab-findings` 820eb0c. No similar mistake in the dashboards of the 14 repositories checked. |
-| 2. Sensor health, event loss | Done. SIB 435f910. Seen live: degraded, unavailable, alert after 10 minutes, and recovery. |
+| 2. Sensor health, event loss | Done. SIB 435f910, and 762fb75: a sensor on a full core that loses events is degraded even when the share looks small. |
 | 3. Reproducible lab, smoke profile | Done. `make lab-run` takes about 80 seconds. With the fixes READY, with released versions NOT READY for the original mistakes. |
-| 4. Detection noise, OIB ports, startup | Partly done. SIB 17a82aa (three exact exceptions), OIB cb88243 (ports, settings). |
-| 5. Deeper `iab verify`, shared Grafana, resources | Partly done. Three levels in `iab verify`. Resource comparison and shared-only mode are open. |
-| 6. HIB scenarios | Partly done. Healthy, outage and recovery pass live, 12 of 12. Insufficient evidence and offline tests are open. |
-| 7. Contracts between products | Not started |
-| 8. Full fleet, distributed, upgrade, soak | Not started |
-| 9. CI, release readiness, docs, final report | Not started |
+| 4. Detection noise, OIB ports, startup | Done. SIB 17a82aa and 375c6c8 (three exact exceptions), OIB cb88243, 65690ca, 313760f (ports, settings, clear verdict). |
+| 5. Deeper `iab verify`, shared Grafana, resources | Done. Three levels in `iab verify`. One shared Grafana instead of four: 1,096 instead of 2,281 MiB, 18 instead of 21 containers. |
+| 6. HIB scenarios | In work. `ai.py`, only with LIVE_AI=1. |
+| 7. Contracts between products | Done for the integrations that exist, see below. |
+| 8. Full fleet, distributed, upgrade, soak | In work. Fleet runs. Distributed, upgrade and soak are written, not yet run. |
+| 9. CI, release readiness, docs, final report | In work. `lab.yml` is started by hand until the catalogue names fixed releases. |
 
 ## Decisions
 
@@ -29,10 +29,32 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 
 - VIB f845304 and later, CIB, IIB, PIB `fix/lab-findings`: tiles showed "No data" or old numbers after each scan, because they asked for a
   graph of the whole period and showed its last step.
+- SIB 33fe1f9: Alloy in a container never sent the systemd journal, because it couldn't find it without the host's machine ID.
+- OIB 4c3c733: tiles for active alerts said "No data" when there were none, and kept old ones. OIB 8ff588c: cAdvisor ran out of memory
+  while measuring the disk use of 60 containers.
+- VIB d94a636: the documentation promised findings in AIB. AIB has no address for them.
 - SIB 29c832e: the MITRE graph searched the alert text instead of the tags, and showed 1 execution event of 1,996.
+
+## Contracts between products
+
+| From, to | Checked by |
+|---|---|
+| VIB to TIB | A CVE from VIB is known-exploited in TIB: integration, `supply chain` |
+| VIB to DEPS to TIB | A real scan's packages reach DEPS, which gets KEV and EPSS from TIB: integration, `supply chain` |
+| SIB to its stores | Alerts through Falcosidekick arrive once: integration, `delivery`. Real Falco: full |
+| HIB to SIB | HIB emits all 12 events that SIB's dashboard and alerts read. Compared by hand on 2026-12-29, not in the lab |
+| OIB to HIB | HIB asks OIB's MCP server through its guard: LIVE_AI=1 |
+| SIB to HIB | Not in the lab. Tried by hand on real servers |
+| VIB to AIB | Doesn't exist, AIB answers 404 |
+| Toolbox to all | `iab verify` for SIB, VIB, TIB, OIB and DEPS. CIB, IIB and PIB are only in Toolbox's catalogue, they have no data in the lab |
 
 ## For the owner to decide
 
 - HIB reports Claude Code's own skill sync as critical. Ignoring `skills/synced` would open a place to plant
   a skill unseen, so it is not changed.
 - SIB reports `sshd` and `systemd` reading the shadow file as critical, a result of #112.
+- SIB's fleet deployment turns off SSH host key checking and hands the container your `~/.ssh` and SSH agent. The lab uses its own keys and strict checking.
+- SIB `collectors/config/vector.toml` has a `journald` source, but its image has no `journalctl`. Log files still arrive.
+- VIB's `TRIVY_TIMEOUT` has the name of one of Trivy's own settings, with another unit. It affects only Trivy started by hand in the container.
+- On a shared Docker network, common service names such as `postgres` or `metrics` can clash between products.
+- NIB probably has the same slow tiles as VIB had. Not checked.

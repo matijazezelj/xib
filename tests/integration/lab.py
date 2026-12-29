@@ -130,7 +130,7 @@ def doctor(profile, quiet=False):
             problems.append(f"Docker Compose 2.24 or newer is needed, found {v or 'none'}")
     memory, disk, cpus, kvm = PROFILES[profile]
     have = {"memory_gb": round(info.get("MemTotal", 0) / 2**30, 1), "cpus": info.get("NCPU", 0),
-            "disk_gb": round(shutil.disk_usage(ROOT).free / 2**30), "kvm": os.access("/dev/kvm", os.R_OK | os.W_OK)}
+            "disk_gb": round(shutil.disk_usage(ROOT).free / 2**30), "kvm": os.path.exists("/dev/kvm")}
     free = have["memory_gb"]
     try:
         free = round(int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) / 2**20, 1)
@@ -146,6 +146,8 @@ def doctor(profile, quiet=False):
         problems.append(f"{profile} needs {cpus} CPUs, Docker has {have['cpus']}")
     if kvm and not have["kvm"]:
         problems.append(f"{profile} starts virtual machines and needs /dev/kvm, readable and writable by you")
+    if profile == "full" and os.getuid() != 1000:
+        problems.append(f"full runs SIB's Ansible image, whose user has ID 1000 and must be able to read the lab's SSH key. Yours is {os.getuid()}")
     problems += stack.missing_sources(profile)
     if not shutil.which("go"):
         notes.append("Go is missing, iab is built in a container")
@@ -222,7 +224,7 @@ def down(r):
                 "; ".join(other[:10] + [f"{c} crashed and was restarted by Docker" for c in crashed]))
     r.s["phase"] = "removed"
     r.save()
-    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work"):
+    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work", "fleet", "pictures"):
         shutil.rmtree(r.dir / d, ignore_errors=True)
 
 

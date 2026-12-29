@@ -19,6 +19,7 @@ import seed as data
 
 ROOT = Path(__file__).resolve().parents[2]
 GRAFANA = "grafana/grafana:13.4.0"
+RENDERER = "grafana/grafana-image-renderer:v5.12.15"
 FEEDS = "python:3.15-alpine"
 GO = "golang:1.27-alpine"  # when the machine has no Go
 
@@ -54,7 +55,7 @@ INTEGRATION = SMOKE | {
                  aliases={"postgres": "deps-postgres", "metrics": "deps-metrics"}, join={"deps": "tib"}),
     "oib-demo": Unit("oib", ["examples/demo-app/compose.yaml"], None, {"PYROSCOPE_ENABLED": "false"}),
 }
-UNITS = {"smoke": SMOKE, "integration": INTEGRATION, "soak": INTEGRATION}
+UNITS = {"smoke": SMOKE, "integration": INTEGRATION, "soak": INTEGRATION, "full": INTEGRATION, "distributed": SMOKE}
 ENDPOINTS = {"sib": {"loki": "http://sib-loki:3100", "prometheus": "http://sib-prometheus:9090"},
              "vib": {"metrics": "http://vib-victoriametrics:8428"}, "tib": {"metrics": "http://tib-victoriametrics:8428"},
              "oib": {"loki": "http://oib-loki:3100", "prometheus": "http://oib-prometheus:9090", "tempo": "http://oib-tempo:3200"},
@@ -103,9 +104,10 @@ def git(folder, *args, **kw):
 
 def clone_of(product, commit):
     """A local clone that has the commit, if there is one. LAB_REPOS is a folder with clones."""
-    folder = Path(os.getenv("LAB_REPOS", ROOT.parent)) / product
-    if (folder / ".git").exists() and subprocess.run(["git", "-C", str(folder), "cat-file", "-e", commit + "^{commit}"], capture_output=True).returncode == 0:
-        return folder
+    for name in (product, product.upper()):
+        folder = Path(os.getenv("LAB_REPOS", ROOT.parent)) / name
+        if (folder / ".git").exists() and subprocess.run(["git", "-C", str(folder), "cat-file", "-e", commit + "^{commit}"], capture_output=True).returncode == 0:
+            return folder
 
 
 def missing_sources(profile):
@@ -140,23 +142,23 @@ def fetch(r, product):
     return target
 
 
-def build_iab(r):
-    """Toolbox with a catalogue that has the dashboards of the commits under test."""
+def build_iab(r, name="iab", released=False):
+    """Toolbox with a catalogue that has the dashboards of the commits under test, or of the releases."""
     root = ROOT
-    if candidates():
+    if candidates() and not released:
         root = r.dir / "build"
         root.mkdir()
         subprocess.run(["cp", "-R", *(str(ROOT / x) for x in ("go.mod", "go.sum", "cmd", "internal", "catalogue")), str(root)], check=True)
         for product in set(candidates()) & set(r.s["versions"]):
             retarget(root / "catalogue" / product, r.dir / "src" / product, r.s["versions"][product]["commit"])
-    out = r.dir / "bin" / "iab"
-    out.parent.mkdir()
+    out = r.dir / "bin" / name
+    out.parent.mkdir(exist_ok=True)
     if shutil.which("go"):
         command = ["go", "build", "-o", str(out), "./cmd/iab"]
     else:
         command = ["docker", "run", "--rm", "--label", f"{dock.LABEL}={r.id}", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/tmp/c",
-                   "-e", "GOPATH=/tmp/p", "-v", f"{root}:/src:ro", "-v", f"{out.parent}:/out", "-w", "/src", GO, "go", "build", "-buildvcs=false", "-o", "/out/iab", "./cmd/iab"]
-    b = subprocess.run(command, cwd=root, capture_output=True, text=True)
+                   "-e", "GOPATH=/tmp/p", "-v", f"{root}:/src:ro", "-v", f"{out.parent}:/out", "-w", "/src", GO, "go", "build", "-buildvcs=false", "-o", f"/out/{name}", "./cmd/iab"]
+    b = subprocess.run(command, cwd=root, capture_output=True, text=True, env=os.environ | {"CGO_ENABLED": "0"})
     if b.returncode:
         raise RuntimeError("iab doesn't build: " + b.stderr[-800:])
     commit = git(ROOT, "rev-parse", "HEAD", text=True).strip()
@@ -274,6 +276,8 @@ def prepare(r):
 
 
 def up(r):
+    if r.s["profile"] == "distributed":
+        return distributed().up(r)
     r.say("Fetching the products")
     for p in products(r.s["profile"]):
         fetch(r, p)
@@ -303,10 +307,14 @@ def up(r):
         "grafana": base | {"image": GRAFANA, "ports": [{"target": 3000, "host_ip": "127.0.0.1"}], "networks": {n: {} for n in networks},
                            "volumes": [{"type": "volume", "source": "grafana", "target": "/var/lib/grafana"}],
                            "environment": {"GF_SECURITY_ADMIN_PASSWORD": r.secret("grafana-shared"), "GF_ANALYTICS_REPORTING_ENABLED": "false",
-                                           "GF_ANALYTICS_CHECK_FOR_UPDATES": "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false"}},
+                                           "GF_ANALYTICS_CHECK_FOR_UPDATES": "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false",
+                                           "GF_RENDERING_SERVER_URL": "http://renderer:8081/render", "GF_RENDERING_CALLBACK_URL": "http://grafana:3000/",
+                                           "GF_RENDERING_RENDERER_TOKEN": r.secret("renderer")}},
         "feeds": small | {"command": ["python", "-m", "http.server", "8000", "--directory", "/feeds"], "volumes": [bind(r.dir / "feeds", "/feeds")],
                           "networks": {"tib": {"aliases": ["lab-feeds"]}}}}
     if r.s["profile"] != "smoke":
+        # Grafana's own renderer. The profile keeps it off until pictures() starts it.
+        services["renderer"] = base | {"image": RENDERER, "profiles": ["pictures"], "networks": {"vib": {}}, "environment": {"AUTH_TOKEN": r.secret("renderer")}}
         (r.dir / "fakes").mkdir()
         shutil.copy(Path(__file__).parent / "fakes.py", r.dir / "fakes")
         data.falco(r.dir / "fakes", events=0, drops=0)
@@ -341,6 +349,8 @@ def ready(r):
 
 def find_urls(r):
     """Docker chooses the ports again whenever a container restarts."""
+    if r.s["profile"] == "distributed":
+        return distributed().find_urls(r)
     have = {**units(r), "shared": None}
     wanted = URLS | {f"grafana-{p}": (u, s, 3000) for p, (u, s) in OWN_GRAFANA.items()}
     r.s["urls"] = {name: f"http://127.0.0.1:{dock.port(container(r, u, s), port)}" for name, (u, s, port) in wanted.items() if u in have}
@@ -349,6 +359,8 @@ def find_urls(r):
 
 def config(r, only=None):
     """iab.yaml, as JSON, which is YAML too."""
+    if r.s["profile"] == "distributed":
+        return distributed().config(r)
     chosen = r.s["configured"] = list(only or products(r.s["profile"]))
     c = {"schema_version": 1, "environment": {"name": "lab"},
          "infrastructure": {"grafana": {"mode": "external", "url": r.s["urls"]["grafana-shared"], "token_file": "token-shared"}},
@@ -358,9 +370,11 @@ def config(r, only=None):
     (r.dir / "iab" / "iab.yaml").write_text(json.dumps(c))
 
 
-def iab(r, *args, timeout=300):
+def iab(r, *args, timeout=300, binary="iab"):
     """Exit code, JSON answer, and messages."""
-    x = subprocess.run([str(r.dir / "bin/iab"), "-c", str(r.dir / "iab/iab.yaml"), "--non-interactive", "--json", *args],
+    if r.s["profile"] == "distributed":
+        return distributed().iab(r, *args, timeout=timeout)
+    x = subprocess.run([str(r.dir / "bin" / binary), "-c", str(r.dir / "iab/iab.yaml"), "--non-interactive", "--json", *args],
                        capture_output=True, text=True, timeout=timeout, env=dock.compose_env({}))
     try:
         answer = json.loads(x.stdout)
@@ -369,7 +383,14 @@ def iab(r, *args, timeout=300):
     return x.returncode, answer, x.stderr.strip()
 
 
+def distributed():
+    import distributed as d  # it needs this module first
+    return d
+
+
 def sync_tib(r):
+    if r.s["profile"] == "distributed":
+        return distributed().sync_tib(r)
     compose(r, "tib", "exec", "-T", "tib-collector", "python", "collector.py", "--once")
 
 

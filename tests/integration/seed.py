@@ -108,6 +108,13 @@ def hib_events(count=60):
     return out
 
 
+def heartbeat(loki, now):
+    """HIB reports every few minutes, and SIB counts the daemons of the last 15. Late in a long run the first ones are too old."""
+    streams = [{"stream": {"source": "hib", "hostname": h, "event": "daemon.alive", "severity": "info"},
+                "values": [[str(int(now * 1e9)), json.dumps({"event": "daemon.alive", "severity": "info", "hib_version": "0.0.0"})]]} for h in HOSTS[:2]]
+    post(f"{loki}/loki/api/v1/push", json.dumps({"streams": streams}).encode())
+
+
 def push_events(loki, now, seed=SEED):
     streams = {}
 

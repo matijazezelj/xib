@@ -76,7 +76,12 @@ class Hib:
         stack.healthy(self.url + "/healthz")
         shown = re.sub(r"\x1b\[[0-9;]*m", "", subprocess.run(["make", "--no-print-directory", "mcp-config"], cwd=oib, check=True, capture_output=True, text=True).stdout)
         block = re.search(r"^  \[mcp\.oib\].*?^  \]", shown, re.M | re.S).group(0)
-        stack.secret_file(r, "../hib/config.toml", f"port = {free_port()}\n\n" + re.sub("^  ", "", block, flags=re.M) + "\n")
+        subprocess.run([*self.command, "daemon", "stop"], env=self.env, capture_output=True, timeout=60)  # HIB writes its default settings on first use
+        settings = (self.home / "config.toml").read_text()
+        settings, n = re.subn(r"^port = \d+", f"port = {free_port()}", settings, count=1, flags=re.M)
+        if not n:
+            raise RuntimeError("HIB's default settings have no port")
+        stack.secret_file(r, "../hib/config.toml", settings + "\n" + re.sub("^  ", "", block, flags=re.M) + "\n")
 
     def ask(self, question):
         env = self.env | {"HIB": shlex.join(self.command), "MODEL": os.getenv("MODEL", "claude@default/sonnet"), "SINCE": "4m", "ASK_JSON": "1",
@@ -86,6 +91,8 @@ class Hib:
             answer = json.loads(x.stdout)
         except ValueError:
             raise RuntimeError(f"HIB gave no answer (exit {x.returncode}): {x.stderr[-300:]}") from None
+        if answer.get("errors") or not answer["answer"].strip():
+            raise RuntimeError(f"HIB could not ask the model: {'; '.join(answer.get('errors') or ['empty answer'])[:300]}")
         self.sessions.append(answer["sessionId"])
         return answer["answer"]
 
