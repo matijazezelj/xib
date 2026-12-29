@@ -158,7 +158,9 @@ func (t *transformer) walk(v any, key string) {
 					uid, _ := d["uid"].(string)
 					typ, _ := d["type"].(string)
 					if uid == "" && typ != "" && typ != "datasource" && typ != "grafana" {
-						uid = t.Default
+						if uid = t.Default; t.Sources[uid].Type != typ {
+							t.fail("a %s query names no data source, and the product's default has another type", typ)
+						}
 					}
 					if uid != "" && !builtin(uid) {
 						r := t.source(uid)

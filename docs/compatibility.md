@@ -7,7 +7,7 @@ What was tested, and how. "Conversion" means the dashboards transform without an
 | VIB | 0.3.0 | VictoriaMetrics | Live, same data as in its own Grafana |
 | TIB | 0.2.1 | VictoriaMetrics | Live, same data as in its own Grafana |
 | DEPS | 0.1.1 | PostgreSQL, VictoriaMetrics | Live, same data as in its own Grafana |
-| SIB | 0.6.0 | Loki, Prometheus | Live storage with made-up events, without Falco |
+| SIB | 0.6.0 | Loki, Prometheus | Live storage with made-up events, without Falco: dashboards added, no query errors. Not compared with SIB's own Grafana |
 | OIB | 1.0.0 | Loki, Prometheus, Tempo, Pyroscope | Conversion |
 | CIB, IIB, PIB | commits, no releases yet | VictoriaMetrics | Conversion |
 
@@ -18,5 +18,11 @@ VIB, CIB, IIB and PIB use the `prometheus` type, but the backend must be Victori
 **Grafana:** 13.4.0. Others are untested.
 
 **Several hosts:** three Docker daemons with real SSH, in containers on one machine. Not separate machines, and not TLS between them.
+
+**Two instances of one product:** VIB twice, but the second was only a metrics store with a few made-up values.
+
+**Written but never run against a real service:** basic authentication, `ca_file`, and PostgreSQL over TLS.
+
+**Product manifests:** the catalogue has its own. The `grafana-product.json` that DEPS ships is not read.
 
 **Known behaviour:** some VIB tiles say "No data" for about 20 minutes after a fresh install, in VIB's own Grafana too. They use range queries over 7 days.

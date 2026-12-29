@@ -58,6 +58,7 @@ func TestTransformRefusesWhatItCannotResolve(t *testing.T) {
 	for name, s := range map[string]string{
 		"source":   `{"uid":"one","panels":[{"datasource":{"uid":"other"},"targets":[{}]}]}`,
 		"link":     `{"uid":"one","links":[{"type":"link","url":"/d/other"}]}`,
+		"type":     `{"uid":"one","panels":[{"datasource":{"type":"loki"},"targets":[{}]}]}`,
 		"library":  `{"uid":"one","panels":[{"libraryPanel":{"uid":"x"}}]}`,
 		"variable": `{"uid":"one","templating":{"list":[{"name":"ds","type":"datasource","query":"prometheus"}]}}`,
 		"inputs":   `{"uid":"one","__inputs":[{"name":"DS"}]}`,
