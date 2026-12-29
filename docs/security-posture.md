@@ -11,7 +11,7 @@ iab import xib --dir ~/xib
 This writes an `iab.yaml` with XIB's own Grafana as the shared one, and prints the next steps. For an XIB on another machine, add `--ssh HOST --grafana-url URL` and give `--dir` as a full path.
 
 - It reads the checksums of the dashboard files, and the address and port from `.env`. It reads no password and changes nothing in XIB.
-- Each product gets the dashboards of the version XIB runs. After you update a product, remove its `version` line.
+- Each product gets the dashboards XIB has. The version shown is the catalogue's: CIB's is a later commit with the same dashboard. After you update a product, remove its `version` line.
 - A product with edited dashboards is registered, but not added to the shared Grafana.
 - `iab apply` adds folders and dashboards next to XIB's own. `xib-overview` and XIB's data sources stay as they are.
 - The backends are reached by their names on XIB's networks. That only works from XIB's Grafana, so for another one you need to change the `shared` addresses.

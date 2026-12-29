@@ -166,6 +166,9 @@ func (a *app) importXIB(ctx context.Context, o xibOptions) (*config.Config, []st
 		c.Infrastructure.Grafana.URL = "http://" + set["BIND_ADDR"] + ":" + set["XIB_GRAFANA_PORT"]
 	}
 	if _, err := roundtrip(c); err != nil {
+		if strings.Contains(err.Error(), "allow_insecure_http") {
+			return nil, nil, fail(Invalid, "%s would send the Grafana token unencrypted. Give an https address with --grafana-url, or accept it on a trusted network with --allow-insecure-http", c.Infrastructure.Grafana.URL)
+		}
 		return nil, nil, exit{Invalid, err}
 	}
 	return c, notes, nil

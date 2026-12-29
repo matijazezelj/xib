@@ -20,7 +20,7 @@ After `apply`, only the two query arrows matter. No tunnel and no agent is left 
 
 Toolbox calls the `ssh` program, so `~/.ssh/config`, the agent, certificates, hardware keys and jump hosts work as usual. It always sets strict host key checking, no agent forwarding and no password prompts. The host key must be known already.
 
-The login needs permission to use Docker. That amounts to root on most machines, so use a separate account. Toolbox can run only a fixed set of commands: `uname`, `docker info`, `docker compose version`, `docker ps` with chosen fields, and `sha256sum` on the dashboard files. It never reads container environments. Compose projects it doesn't recognise are counted, not named.
+The login needs permission to use Docker. That amounts to root on most machines, so use a separate account. Toolbox can run only a fixed set of commands: `uname`, `docker info`, `docker compose version`, `docker ps` with chosen fields, `sha256sum` on the dashboard files, and for `import xib` a `grep` for the address and port in XIB's `.env`. It never reads container environments. Compose projects it doesn't recognise are counted, not named.
 
 ## Connections
 

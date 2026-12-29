@@ -73,16 +73,25 @@ func TestImportRefuses(t *testing.T) {
 	plain := xib(t)
 	os.RemoveAll(filepath.Join(plain, "grafana"))
 	empty := t.TempDir()
+	whole, lan := xib(t), xib(t)
+	os.WriteFile(filepath.Join(lan, ".env"), []byte("BIND_ADDR=192.0.2.10\n"), 0o600)
 	for name, args := range map[string][]string{
 		"products without XIB": {"--dir", plain},
 		"nothing":              {"--dir", empty},
 		"ssh option":           {"--dir", "/x", "--ssh=-oProxyCommand=x", "--grafana-url", "https://g"},
 		"ssh without address":  {"--dir", "/x", "--ssh", "h"},
-		"token over http":      {"--dir", plain, "--grafana-url", "http://g.example"},
+		"token over http":      {"--dir", whole, "--grafana-url", "http://g.example"},
+		"lan address in .env":  {"--dir", lan},
 	} {
 		file := filepath.Join(t.TempDir(), "iab.yaml")
 		if code, out := iab(t, append([]string{"-c", file, "import", "xib"}, args...)...); code == OK {
 			t.Errorf("%s was accepted: %s", name, out)
+		}
+		if strings.Contains(name, "http") || strings.Contains(name, "lan") {
+			_, out := iab(t, append([]string{"-c", file, "import", "xib"}, args...)...)
+			if !strings.Contains(out, "--allow-insecure-http") {
+				t.Errorf("%s: no way out is named: %s", name, out)
+			}
 		}
 		if _, err := os.Stat(file); err == nil {
 			t.Errorf("%s: a file was written", name)

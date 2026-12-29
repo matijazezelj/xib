@@ -17,7 +17,7 @@ VIB, CIB, IIB and PIB use the `prometheus` type, but the backend must be Victori
 
 **Grafana:** 13.4.0, and 13.2.0 with XIB. Others are untested.
 
-**XIB:** the last XIB commit before the Toolbox, imported into its own Grafana 13.2.0. 45 panels match the products' dashboards on XIB's data sources, 39 of them with data, most of it made up. Authentik and the products' own Grafanas weren't running. Import over SSH is untested.
+**XIB:** the last XIB commit before the Toolbox, imported into its own Grafana 13.2.0. 45 panels match the products' dashboards on XIB's data sources, 39 of them with data, most of it made up. Authentik and the products' own Grafanas weren't running. In a separate test with made-up data, all overview tiles and 54 of 59 panels had data. Import over SSH, and a full XIB with Authentik, are untested.
 
 **Several hosts:** three Docker daemons with real SSH, in containers on one machine. Not separate machines, and not TLS between them.
 
