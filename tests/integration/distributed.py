@@ -140,8 +140,12 @@ def server_lost(r):
     name, t = "distributed: a lost server affects only its own products", time.time()
     stack.fault(r, "fleet", "host-b")
     answer = verify(r)[1]
-    broken = {c["product"] for c in answer["checks"] if c["result"] not in ("PASS", "EMPTY_EXPECTED", "NOT_APPLICABLE")}
-    r.check(name, "PASS" if broken == {"vib", "tib"} else "FAIL", f"affected: {', '.join(sorted(broken)) or 'none'}", time.time() - t)
+    failed = [c for c in answer["checks"] if c["result"] not in ("PASS", "EMPTY_EXPECTED", "NOT_APPLICABLE")]
+    broken = {c["product"] for c in failed}
+    # Toolbox's overview has a tile for every product. Only those of the lost ones may fail.
+    others = [c["panel"] for c in failed if c["product"] == "toolbox" and not c["panel"].startswith(("VIB", "TIB"))]
+    r.check(name, "PASS" if broken - {"toolbox"} == {"vib", "tib"} and not others else "FAIL",
+            f"affected: {', '.join(sorted(broken)) or 'none'}" + (f", on the overview {', '.join(others)}" if others else ""), time.time() - t)
     stack.restore(r)
     fleet.booted(r, ["host-b"])
     # The lab's containers don't start by themselves, so that nothing outlives a run.
