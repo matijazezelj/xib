@@ -4,6 +4,7 @@ import getpass
 import json
 import re
 import socket
+import subprocess
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -15,7 +16,9 @@ import dock
 SCHEMA = 1
 BLOCKS = ("FAIL", "EMPTY_UNEXPECTED")
 OPEN = ("UNKNOWN", "SKIPPED", "DEGRADED")
-SCOPE = {"smoke": "Smoke uses made-up data and no real sensors, scanners, traffic or AI. It says nothing about those."}
+SCOPE = {"soak": "Soak runs steady traffic for hours and looks for lost data, restarts and growing memory. It doesn't break anything on purpose.",
+         "integration": "Integration runs real services on one Docker, without the collectors that need the host, and without real sensors, virtual machines or AI. It says nothing about those.",
+         "smoke": "Smoke uses made-up data and no real sensors, scanners, traffic or AI. It says nothing about those."}
 
 
 def scrub(text, r=None):
@@ -38,8 +41,10 @@ def put(r, name, text):
 def logs(r):
     for c in dock.owned(r.id, "container"):
         name = dock.name_of("container", c).replace(f"iab-lab-{r.id}-", "")
-        x = __import__("subprocess").run(["docker", "logs", "--tail", "400", c], capture_output=True, text=True)
+        x = subprocess.run(["docker", "logs", "--tail", "400", c], capture_output=True, text=True)
         put(r, f"logs/{name}.log", x.stdout + x.stderr)
+    for f in (r.dir / "hib").glob("*.md"):
+        put(r, f"hib/{f.name}", f.read_text())
 
 
 def decide(checks, required):
@@ -94,7 +99,10 @@ def write(r, required):
             text += "\n" + table(["Panel", "Result", "Numbers"], [[f"{c['dashboard']} / {c['panel']}", c["result"], c.get("detail", "")] for c in v["checks"] if c["level"] == "correctness"])
         text += "\n## Versions\n\n" + table(["Product", "Version", "Commit"], [[p, x["version"], x["commit"][:12] + (" with uncommitted changes" if x.get("uncommitted_changes") else "")] for p, x in s["versions"].items()])
         if s["usage"]:
-            text += "\n## Resources, last sample\n\n" + table(["Container", "CPU", "Memory"], [[c["name"], c["cpu"], c["memory"]] for c in s["usage"][-1]["containers"]])
+            text += "\n## Resources\n\n" + table(["Sample", "Containers", "Grafanas", "Memory", "CPU"], [[u["label"], u["running"], u["grafanas"], f"{u['memory_mib']} MiB", f"{u['cpu_percent']} %"] for u in s["usage"]])
+            text += "\nLast sample:\n\n" + table(["Container", "CPU", "Memory"], [[c["name"], f"{c['cpu_percent']} %", f"{c['memory_mib']} MiB"] for c in s["usage"][-1]["containers"]])
+        if s.get("traffic"):
+            text += "\n## Traffic\n\n" + table(["Phase", "Requests", "Slowest order", "Answers"], [[k, x["requests"], f"{x['slowest_order_ms']} ms", ", ".join(f"{c}: {n}" for c, n in x["codes"].items())] for k, x in s["traffic"].items()])
         text += "\n## Timeline, UTC\n\n" + table(["Time", "Event"], [[e["at"], e["event"]] for e in s["timeline"]])
         put(r, "report.md", text)
 

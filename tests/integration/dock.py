@@ -40,11 +40,12 @@ def inside(path, root: Path):
     return Path(path).resolve().is_relative_to(root.resolve())
 
 
-def isolate(config, run_id, product, work: Path, services=None, environment=None, empty=()):
+def isolate(config, run_id, product, work: Path, services=None, environment=None, empty=(), without=()):
     """A copy of a Compose configuration that can't collide with, or reach, another installation.
 
     Fixed names, ports and shared networks are replaced. What can't be made safe is refused.
     empty names shared volumes that the run replaces with an empty one of its own.
+    without names host paths a service can do without, their mounts are dropped.
     Containers stay reachable under their old name, on networks of this run only.
     """
     c = copy.deepcopy(config)
@@ -70,7 +71,8 @@ def isolate(config, run_id, product, work: Path, services=None, environment=None
             raise Refused(f"{where} asks for the capabilities {', '.join(sorted(caps))}")
         if any("unconfined" in str(o) for o in s.get("security_opt") or []):
             raise Refused(f"{where} turns off a security profile")
-        for v in s.get("volumes") or []:
+        s["volumes"] = [v for v in s.get("volumes") or [] if v.get("source") not in without]
+        for v in s["volumes"]:
             if v["type"] == "bind" and not inside(v["source"], work):
                 raise Refused(f"{where} mounts {v['source']}, which is outside this run")
         s["ports"] = [{"target": p["target"], "protocol": p.get("protocol", "tcp"), "host_ip": "127.0.0.1"}
@@ -163,7 +165,7 @@ def snapshot(run_id=None):
     ids = docker("ps", "-aq", "--no-trunc").split()
     for x in json.loads(docker("inspect", *ids)) if ids else []:
         if LABEL not in (x["Config"]["Labels"] or {}):
-            out["container " + x["Name"].lstrip("/")] = [x["Id"], x["Created"], x["State"]["StartedAt"], x["State"]["Running"]]
+            out["container " + x["Name"].lstrip("/")] = [x["Id"], x["Created"], x["State"]["StartedAt"], x["State"]["Running"], x["RestartCount"]]
     for kind in ("volume", "network"):
         refs = docker(kind, "ls", "-q").split()
         for x in json.loads(docker(kind, "inspect", *refs, check=False) or "[]") if refs else []:
@@ -173,8 +175,13 @@ def snapshot(run_id=None):
 
 
 def changed(before, after):
-    return sorted([f"{k} is gone" for k in before.keys() - after.keys()] +
-                  [f"{k} changed" for k in before.keys() & after.keys() if before[k] != after[k]])
+    """What is gone or different, and which containers only crashed. Docker raises a container's restart
+    count when it restarts a crashed one by itself, never for a command, so that wasn't the lab. But the
+    lab's load may be the reason."""
+    gone = [f"{k} is gone" for k in before.keys() - after.keys()]
+    both = {k for k in before.keys() & after.keys() if before[k] != after[k]}
+    crashed = {k for k in both if k.startswith("container ") and before[k][:2] == after[k][:2] and before[k][3] and after[k][3] and before[k][4] < after[k][4]}
+    return sorted(gone + [f"{k} changed" for k in both - crashed]), sorted(crashed)
 
 
 def port(container, target):

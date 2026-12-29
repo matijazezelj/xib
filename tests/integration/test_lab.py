@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
+import ai  # noqa: E402
 import checks  # noqa: E402
 import dock  # noqa: E402
 import report  # noqa: E402
@@ -104,9 +105,44 @@ class TestCleanup(unittest.TestCase):
         self.assertEqual(len(left), 2)
 
     def test_changes_to_others_are_noticed(self):
-        a = {"container x": [1, True], "volume y": [1], "volume z": [1]}
-        self.assertEqual(dock.changed(a, dict(a) | {"volume new": [1]}), [])
-        self.assertEqual(len(dock.changed(a, {"container x": [1, False], "volume y": [1]})), 2)
+        a = {"container x": ["id", "made", "10:00", True, 0], "volume y": [1], "volume z": [1]}
+        self.assertEqual(dock.changed(a, dict(a) | {"volume new": [1]}), ([], []))
+        self.assertEqual(len(dock.changed(a, {"container x": ["id", "made", "10:00", False, 0], "volume y": [1]})[0]), 2)
+
+    def test_a_crash_is_not_an_interference(self):
+        x = lambda *state: {"container x": ["id", "made", *state]}
+        a = x("10:00", True, 0)
+        self.assertEqual(dock.changed(a, x("10:05", True, 1)), ([], ["container x"]))
+        for other in (x("10:05", True, 0), x("10:00", False, 0), x("10:05", False, 1), {"container x": ["new", "made", "10:05", True, 1]}):
+            self.assertEqual(dock.changed(a, other), (["container x changed"], []))
+
+
+class TestGrowth(unittest.TestCase):
+    def test_only_steady_growth_is_reported(self):
+        run = lambda f: [{"containers": [{"name": "a", "memory_mib": f(i)}, {"name": "b", "memory_mib": 100}]} for i in range(16)]
+        self.assertEqual(len(checks.growth(run(lambda i: 100 + 20 * i))), 1)
+        self.assertEqual(checks.growth(run(lambda i: min(100 + 100 * i, 400))), [])   # a warm-up
+        self.assertEqual(checks.growth(run(lambda i: 500 if i == 14 else 200)), [])   # one peak
+        self.assertIn("too short", checks.growth(run(lambda i: 1)[:5])[0])
+
+
+class TestVerdict(unittest.TestCase):
+    def test_only_one_clear_line_counts(self):
+        for want, answer in {
+            "none": "I searched the logs for Redis errors and timeouts.\nCAUSE=none",
+            "oib-demo-redis": "Redis stopped.\n\n> **`CAUSE=oib-demo-redis`**\n",
+            "unknown": "No data for it.\nCAUSE=<unknown>.",
+            "missing": "I would say CAUSE=none here.",
+        }.items():
+            self.assertEqual(ai.verdict(answer), want)
+        self.assertEqual(ai.verdict("CAUSE=none\nCAUSE=redis"), "missing")
+
+    def test_a_wrong_verdict_fails(self):
+        q = {k: v[1] for k, v in ai.QUESTIONS.items()}
+        for v in ("oib-demo-redis", "missing", "unknown"):
+            self.assertFalse(q["healthy"](v) or q["recovery"](v))
+        for v in ("none", "missing", "oib-demo-postgres"):
+            self.assertFalse(q["outage"](v) or q["insufficient evidence"](v))
 
 
 class TestDecision(unittest.TestCase):
@@ -144,8 +180,8 @@ class TestData(unittest.TestCase):
         self.assertFalse([a for a in ages if a < 60 or 3540 < a < 3660 or a > 86000])
 
     def test_contract_covers_every_product(self):
-        c = seed.contract(1_800_000_000, stack.PRODUCTS)
-        self.assertEqual({x["product"] for x in c["checks"]}, set(stack.PRODUCTS))
+        c = seed.contract(1_800_000_000, stack.products("smoke"))
+        self.assertEqual({x["product"] for x in c["checks"]}, set(stack.products("smoke")))
         self.assertTrue(all(x["reason"] for x in c["empty"]))
 
     def test_the_newest_scan_differs_from_the_older_ones(self):

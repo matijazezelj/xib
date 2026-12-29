@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -19,17 +20,62 @@ import seed as data
 ROOT = Path(__file__).resolve().parents[2]
 GRAFANA = "grafana/grafana:13.4.0"
 FEEDS = "python:3.15-alpine"
-# product: Compose files, services that are started, settings, networks of other products it joins
-PRODUCTS = {
-    "sib": (["storage/compose-grafana.yaml"], ["loki", "prometheus"], {}),
-    "vib": (["docker-compose.yml"], ["vib-victoriametrics", "vib-grafana"], {"SCAN_ON_STARTUP": "false"}),
-    "tib": (["docker-compose.yml", "docker-compose.vib.yml"], None, {
+GO = "golang:1.27-alpine"  # when the machine has no Go
+
+
+class Unit:
+    """One Compose project of a product, as the product's own Makefile starts it."""
+    def __init__(self, product, files, services=None, env=None, empty=(), without=(), aliases=None, join=None):
+        self.product, self.files, self.services, self.env = product, files, services, env or {}
+        self.empty, self.without = empty, without
+        self.aliases = aliases or {}  # service: a name that is unique among all products
+        self.join = join or {}        # service: another product's network
+
+
+VIB = {"SCAN_ON_STARTUP": "false"}
+SOCKET = "/var/run/docker.sock"
+SMOKE = {
+    # The volume holds client certificates, which are only used with MTLS_ENABLED=true
+    "sib": Unit("sib", ["storage/compose-grafana.yaml"], ["loki", "prometheus"], empty=("sib-scraper-tls-grafana",)),
+    "vib": Unit("vib", ["docker-compose.yml"], ["vib-victoriametrics", "vib-grafana"], VIB),
+    "tib": Unit("tib", ["docker-compose.yml", "docker-compose.vib.yml"], None, {
         "SYNC_ON_STARTUP": "false", "KEV_FEED_URL": "http://lab-feeds:8000/kev.json", "EPSS_FEED_URL": "http://lab-feeds:8000/epss.csv.gz"}),
 }
+INTEGRATION = SMOKE | {
+    "sib-alerting": Unit("sib", ["alerting/compose.yaml"]),
+    # fakes.py answers as a Docker daemon with one running image, so the scanner needs no socket
+    "vib": Unit("vib", ["docker-compose.yml"], None, VIB | {"DOCKER_HOSTS": "lab-docker=tcp://lab-fakes:2375", "SBOM_FORMAT": "cyclonedx"}, without=(SOCKET,)),
+    # Without the collectors, which read the host through the Docker socket and /proc
+    "oib-logging": Unit("oib", ["logging/compose.yaml"], ["loki"]),
+    "oib-metrics": Unit("oib", ["metrics/compose.yaml"], ["prometheus", "blackbox-exporter"]),
+    "oib-telemetry": Unit("oib", ["telemetry/compose.yaml"]),
+    "oib-grafana": Unit("oib", ["grafana/compose.yaml"]),
+    "deps": Unit("deps", ["compose.yaml"], ["postgres", "deps", "metrics"], {"TIB_URL": "http://tib-collector:8080"},
+                 aliases={"postgres": "deps-postgres", "metrics": "deps-metrics"}, join={"deps": "tib"}),
+    "oib-demo": Unit("oib", ["examples/demo-app/compose.yaml"], None, {"PYROSCOPE_ENABLED": "false"}),
+}
+UNITS = {"smoke": SMOKE, "integration": INTEGRATION, "soak": INTEGRATION}
 ENDPOINTS = {"sib": {"loki": "http://sib-loki:3100", "prometheus": "http://sib-prometheus:9090"},
-             "vib": {"metrics": "http://vib-victoriametrics:8428"}, "tib": {"metrics": "http://tib-victoriametrics:8428"}}
-EMPTY = {"sib": ("sib-scraper-tls-grafana",)}  # client certificates, only used with MTLS_ENABLED=true
-OWN_GRAFANA = {"vib": "vib-grafana", "tib": "tib-grafana"}
+             "vib": {"metrics": "http://vib-victoriametrics:8428"}, "tib": {"metrics": "http://tib-victoriametrics:8428"},
+             "oib": {"loki": "http://oib-loki:3100", "prometheus": "http://oib-prometheus:9090", "tempo": "http://oib-tempo:3200"},
+             "deps": {"inventory": {"shared": "deps-postgres:5432", "user": "deps_report", "password_file": "deps-report", "sslmode": "disable"},
+                      "metrics": "http://deps-metrics:8428"}}
+OWN_GRAFANA = {"vib": ("vib", "vib-grafana"), "tib": ("tib", "tib-grafana"), "oib": ("oib-grafana", "grafana")}
+# name: (unit, service, port in the container)
+URLS = {"grafana-shared": ("shared", "grafana", 3000), "loki": ("sib", "loki", 3100), "sib-prometheus": ("sib", "prometheus", 9090),
+        "vib": ("vib", "vib-victoriametrics", 8428), "tib": ("tib", "tib-victoriametrics", 8428), "sidekick": ("sib-alerting", "sidekick", 2801),
+        "shop": ("oib-demo", "demo-app", 5000), "oib-prometheus": ("oib-metrics", "prometheus", 9090), "tempo": ("oib-telemetry", "tempo", 3200),
+        "deps": ("deps", "deps", 8080)}
+READY = {"loki": "/ready", "vib": "/health", "tib": "/health", "sib-prometheus": "/-/ready", "sidekick": "/ping", "shop": "/health",
+         "oib-prometheus": "/-/ready", "tempo": "/ready", "deps": "/readyz"}
+
+
+def units(r):
+    return UNITS[r.s["profile"]]
+
+
+def products(profile):
+    return list(dict.fromkeys(u.product for u in UNITS.get(profile, SMOKE).values()))
 
 
 # ---------------------------------------------------------------- sources
@@ -65,11 +111,11 @@ def clone_of(product, commit):
 def missing_sources(profile):
     out = []
     for product, (folder, ref) in candidates().items():
-        if product not in PRODUCTS:
+        if product not in products("integration"):
             out.append(f"LAB_SOURCES: {product} is not in the lab")
         elif subprocess.run(["git", "-C", str(folder), "rev-parse", "--verify", ref + "^{commit}"], capture_output=True).returncode:
             out.append(f"LAB_SOURCES: {folder} has no commit {ref}")
-    for product in PRODUCTS.keys() - candidates().keys():
+    for product in sorted(set(products(profile)) - candidates().keys()):
         repo, commit, _ = pinned(product)
         if not clone_of(product, commit) and subprocess.run(["git", "ls-remote", "-q", repo, "HEAD"], capture_output=True, timeout=30).returncode:
             out.append(f"{product}: neither a local clone in LAB_REPOS nor {repo} is available")
@@ -101,11 +147,16 @@ def build_iab(r):
         root = r.dir / "build"
         root.mkdir()
         subprocess.run(["cp", "-R", *(str(ROOT / x) for x in ("go.mod", "go.sum", "cmd", "internal", "catalogue")), str(root)], check=True)
-        for product in candidates():
+        for product in set(candidates()) & set(r.s["versions"]):
             retarget(root / "catalogue" / product, r.dir / "src" / product, r.s["versions"][product]["commit"])
     out = r.dir / "bin" / "iab"
     out.parent.mkdir()
-    b = subprocess.run(["go", "build", "-o", str(out), "./cmd/iab"], cwd=root, capture_output=True, text=True)
+    if shutil.which("go"):
+        command = ["go", "build", "-o", str(out), "./cmd/iab"]
+    else:
+        command = ["docker", "run", "--rm", "--label", f"{dock.LABEL}={r.id}", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/tmp/c",
+                   "-e", "GOPATH=/tmp/p", "-v", f"{root}:/src:ro", "-v", f"{out.parent}:/out", "-w", "/src", GO, "go", "build", "-buildvcs=false", "-o", "/out/iab", "./cmd/iab"]
+    b = subprocess.run(command, cwd=root, capture_output=True, text=True)
     if b.returncode:
         raise RuntimeError("iab doesn't build: " + b.stderr[-800:])
     commit = git(ROOT, "rev-parse", "HEAD", text=True).strip()
@@ -185,79 +236,125 @@ def token(r, name, url):
     key = http(f"{url}/api/serviceaccounts/{account['id']}/tokens", {"name": "lab", "secondsToLive": 6 * 3600}, auth)["key"]
     r.s["secrets"]["token-" + name] = key
     r.save()
-    f = r.dir / "iab" / f"token-{name}"
+    secret_file(r, f"token-{name}", key)
+
+
+def secret_file(r, name, value):
+    f = r.dir / "iab" / name
     f.parent.mkdir(exist_ok=True, mode=0o700)
     with open(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
-        out.write(key)
+        out.write(value)
 
 
 def healthy(url):
     return wait(url, lambda: http(url) is not None, 120)
 
 
-def up(r):
-    r.say("Fetching the products")
-    for p in PRODUCTS:
-        fetch(r, p)
-    # What SIB's `make install-storage-grafana` generates without MTLS_ENABLED
-    storage = r.dir / "src/sib/storage/config"
+def prepare(r):
+    """What the products' Makefiles generate before they start something."""
+    src = r.dir / "src"
+    storage = src / "sib/storage/config"
     (storage / "generated").mkdir(exist_ok=True)
     (storage / "generated/prometheus-grafana.yml").write_text((storage / "prometheus.yml").read_text())
+    if "sib-alerting" in units(r):
+        (src / "sib/certs").mkdir(exist_ok=True)
+        subprocess.run(["bash", "scripts/generate-sidekick-config.sh"], cwd=src / "sib", env=dock.compose_env({"STACK": "grafana"}), check=True, capture_output=True)
+        (src / "sib/alerting/config/config.yaml").chmod(0o644)  # nothing secret in it here
+    if "deps" in units(r):
+        deps, own = src / "deps", {"POSTGRES_PASSWORD": "postgres", "APP_PASSWORD": "deps-app", "REPORT_PASSWORD": "deps-report", "GRAFANA_PASSWORD": "grafana-deps"}
+        with open(os.open(deps / ".env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+            f.write((deps / ".env.example").read_text() + "".join(f"{k}={r.secret(v)}\n" for k, v in own.items()))
+        subprocess.run(["python3", "-I", "scripts/setup.py"], cwd=deps, check=True, capture_output=True)
+        (deps / ".secrets/server/tib.token").write_text(r.secret("tib-api"))
+        for name in ("admin", "reader"):
+            r.s["secrets"]["deps-" + name] = (deps / f".secrets/{name}.token").read_text().strip()
+        r.save()
+    if "oib-metrics" in units(r):
+        (src / "oib/metrics/config/targets/examples.json").write_text('[{"targets": ["oib-demo-app:5000"]}]')
+
+
+def up(r):
+    r.say("Fetching the products")
+    for p in products(r.s["profile"]):
+        fetch(r, p)
+    prepare(r)
     build_iab(r)
     r.save()
     data.feeds(r.dir / "feeds", epss_age_days=10)  # stale on purpose, see checks.stale_feed
     prefix = f"iab-lab-{r.id}"
-    configs = {}
-    for p, (files, services, settings) in PRODUCTS.items():
-        env = {"GRAFANA_ADMIN_PASSWORD": r.secret("grafana-" + p)} | settings
-        configs[p] = dock.isolate(dock.resolve(r.dir / "src" / p, files, env), r.id, p, r.dir, services, empty=EMPTY.get(p, ()))
-        write(r, p, configs[p])
-    networks = {f"{p}-{k}": {"name": n["name"], "external": True} for p in PRODUCTS for k, n in configs[p]["networks"].items()}
+    networks = {}
+    for name, u in units(r).items():
+        env = {"GRAFANA_ADMIN_PASSWORD": r.secret("grafana-" + u.product), "POSTGRES_PASSWORD": r.secret("postgres"), "TIB_API_TOKEN": r.secret("tib-api")} | u.env
+        if u.product == "deps":
+            env = dict(x.split("=", 1) for x in (r.dir / "src/deps/.env").read_text().splitlines() if "=" in x and x[0] != "#") | env
+        c = dock.isolate(dock.resolve(r.dir / "src" / u.product, u.files, env), r.id, name, r.dir, u.services, empty=u.empty, without=u.without)
+        for service, alias in u.aliases.items():
+            for n in c["services"][service]["networks"].values():
+                n["aliases"].append(alias)
+        for service, other in u.join.items():
+            c["services"][service]["networks"][other] = {}
+            c["networks"][other] = {"name": f"{prefix}-{other}", "external": True}
+        write(r, name, c)
+        networks |= {n["name"].removeprefix(prefix + "-"): {"name": n["name"], "external": True} for n in c["networks"].values()}
     base = {"restart": "no", "labels": {dock.LABEL: r.id}, "security_opt": ["no-new-privileges:true"]}
-    write(r, "shared", {"name": f"{prefix}-shared", "volumes": {"grafana": {"name": f"{prefix}-shared-grafana", "labels": {dock.LABEL: r.id}}},
-                        "networks": networks, "services": {
+    small = base | {"image": FEEDS, "read_only": True, "user": "65534:65534"}
+    bind = lambda folder, target: {"type": "bind", "source": str(folder), "target": target, "read_only": True}
+    services = {
         "grafana": base | {"image": GRAFANA, "ports": [{"target": 3000, "host_ip": "127.0.0.1"}], "networks": {n: {} for n in networks},
                            "volumes": [{"type": "volume", "source": "grafana", "target": "/var/lib/grafana"}],
                            "environment": {"GF_SECURITY_ADMIN_PASSWORD": r.secret("grafana-shared"), "GF_ANALYTICS_REPORTING_ENABLED": "false",
                                            "GF_ANALYTICS_CHECK_FOR_UPDATES": "false", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES": "false"}},
-        "feeds": base | {"image": FEEDS, "command": ["python", "-m", "http.server", "8000", "--directory", "/feeds"], "read_only": True, "user": "65534:65534",
-                         "volumes": [{"type": "bind", "source": str(r.dir / "feeds"), "target": "/feeds", "read_only": True}],
-                         "networks": {n: {"aliases": ["lab-feeds"]} for n in networks if n.startswith("tib-")}}}})
-    r.event("starting " + ", ".join([*PRODUCTS, "shared"]))
+        "feeds": small | {"command": ["python", "-m", "http.server", "8000", "--directory", "/feeds"], "volumes": [bind(r.dir / "feeds", "/feeds")],
+                          "networks": {"tib": {"aliases": ["lab-feeds"]}}}}
+    if r.s["profile"] != "smoke":
+        (r.dir / "fakes").mkdir()
+        shutil.copy(Path(__file__).parent / "fakes.py", r.dir / "fakes")
+        data.falco(r.dir / "fakes", events=0, drops=0)
+        services["fakes"] = small | {"command": ["python", "/fakes/fakes.py"], "volumes": [bind(r.dir / "fakes", "/fakes")],
+                                     "networks": {"vib": {"aliases": ["lab-fakes"]}, "sib-network": {"aliases": ["sib-falco"]}}}
+    write(r, "shared", {"name": f"{prefix}-shared", "volumes": {"grafana": {"name": f"{prefix}-shared-grafana", "labels": {dock.LABEL: r.id}}},
+                        "networks": networks, "services": services})
+    started = [*units(r), "shared"]
+    r.event("starting " + ", ".join(started))
     t = time.time()
 
     def start(p):
         compose(r, p, "up", "-d", "--build", "--quiet-pull")
         r.say(f"{p} started")
     with ThreadPoolExecutor(4) as pool:
-        list(pool.map(start, [*PRODUCTS, "shared"]))
+        list(pool.map(start, started))
     find_urls(r)
-    for u in ("/ready",):
-        healthy(r.s["urls"]["loki"] + u)
-    healthy(r.s["urls"]["vib"] + "/health")
-    for g in ("shared", *OWN_GRAFANA):
-        healthy(r.s["urls"][f"grafana-{g}"] + "/api/health")
-        token(r, g, r.s["urls"][f"grafana-{g}"])
+    ready(r)
+    for g in r.s["urls"]:
+        if g.startswith("grafana-"):
+            token(r, g.removeprefix("grafana-"), r.s["urls"][g])
     r.s["startup_seconds"] = round(time.time() - t, 1)
     r.event("all services answer")
     config(r)
 
 
+def ready(r):
+    for name, path in ({k: "/api/health" for k in r.s["urls"] if k.startswith("grafana-")} | READY).items():
+        if name in r.s["urls"]:
+            healthy(r.s["urls"][name] + path)
+
+
 def find_urls(r):
     """Docker chooses the ports again whenever a container restarts."""
-    at = lambda p, s, target: f"http://127.0.0.1:{dock.port(container(r, p, s), target)}"
-    u = {"grafana-shared": at("shared", "grafana", 3000), "loki": at("sib", "loki", 3100), "vib": at("vib", "vib-victoriametrics", 8428),
-         "tib": at("tib", "tib-victoriametrics", 8428)}
-    r.s["urls"] = u | {f"grafana-{p}": at(p, s, 3000) for p, s in OWN_GRAFANA.items()}
+    have = {**units(r), "shared": None}
+    wanted = URLS | {f"grafana-{p}": (u, s, 3000) for p, (u, s) in OWN_GRAFANA.items()}
+    r.s["urls"] = {name: f"http://127.0.0.1:{dock.port(container(r, u, s), port)}" for name, (u, s, port) in wanted.items() if u in have}
     r.save()
 
 
-def config(r, products=None):
+def config(r, only=None):
     """iab.yaml, as JSON, which is YAML too."""
-    r.s["configured"] = list(products or PRODUCTS)
+    chosen = r.s["configured"] = list(only or products(r.s["profile"]))
     c = {"schema_version": 1, "environment": {"name": "lab"},
          "infrastructure": {"grafana": {"mode": "external", "url": r.s["urls"]["grafana-shared"], "token_file": "token-shared"}},
-         "products": {p: {"endpoints": {k: {"shared": v} for k, v in ENDPOINTS[p].items()}} for p in products or PRODUCTS}}
+         "products": {p: {"endpoints": {k: v if isinstance(v, dict) else {"shared": v} for k, v in ENDPOINTS[p].items()}} for p in chosen}}
+    if "deps" in chosen:
+        secret_file(r, "deps-report", r.secret("deps-report"))
     (r.dir / "iab" / "iab.yaml").write_text(json.dumps(c))
 
 
@@ -276,6 +373,10 @@ def sync_tib(r):
     compose(r, "tib", "exec", "-T", "tib-collector", "python", "collector.py", "--once")
 
 
+def deps(r, path, body=None):
+    return http(f"{r.s['urls']['deps']}/api/v1/{path}", body, "Bearer " + r.s["secrets"]["deps-admin"])
+
+
 def seed(r):
     now = r.s["seeded"] = time.time()
     r.event(f"workload with seed {data.SEED}")
@@ -289,11 +390,20 @@ def seed(r):
         data.post(r.s["urls"]["vib"] + "/api/v1/import/prometheus", "\n".join(data.vib_lines(data.FINDINGS if age == 0 else data.FINDINGS[:5], data.CLEAN, now - age)).encode(), "text/plain")
     wait("VIB's scan", lambda: http(r.s["urls"]["vib"] + "/api/v1/query?nocache=1&query=last_over_time(vib_images_scanned_total[8h])")["data"]["result"])
     sync_tib(r)
-    contract = data.contract(now, PRODUCTS)
-    contract["standalone"] = {p: {"url": r.s["urls"][f"grafana-{p}"], "token_file": f"token-{p}"} for p in OWN_GRAFANA}
+    if "deps" in units(r):
+        for release, sbom in data.sboms():
+            deps(r, f"sboms?project=lab-shop&release={release}", sbom)
+        deps(r, "osv", data.advisories())
+        deps(r, "refresh", {})
+    contract = data.contract(now, products(r.s["profile"]))
+    contract["standalone"] = standalone(r)
     r.s["contract"] = contract
     r.s["workload"] = {"seed": data.SEED, "events": 1000, "findings": len(data.FINDINGS), "kev": len(data.KEV), "epss": len(data.EPSS)}
     r.save()
+
+
+def standalone(r):
+    return {p: {"url": r.s["urls"][f"grafana-{p}"], "token_file": f"token-{p}"} for p in OWN_GRAFANA if f"grafana-{p}" in r.s["urls"]}
 
 
 # ---------------------------------------------------------------- faults
@@ -311,10 +421,15 @@ def fault(r, product, service):
 
 
 def restore(r):
-    for name in list(r.s.get("faults", {})):
-        product, service = name.split("/")
-        dock.docker("start", container(r, product, service))
-        del r.s["faults"][name]
-        find_urls(r)
-        config(r, r.s.get("configured"))
-        r.event(f"restored: {name}")
+    """Starts everything that a fault stopped. All of it first: a stopped container has no port to look up."""
+    names = list(r.s.get("faults", {}))
+    for name in names:
+        dock.docker("start", container(r, *name.split("/")))
+    if not names:
+        return
+    r.s["faults"] = {}
+    find_urls(r)
+    config(r, r.s.get("configured"))
+    if "contract" in r.s:
+        r.s["contract"]["standalone"] = standalone(r)
+    r.event(f"restored: {', '.join(names)}")

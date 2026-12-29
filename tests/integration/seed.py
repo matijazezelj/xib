@@ -123,6 +123,57 @@ def push_events(loki, now, seed=SEED):
     post(f"{loki}/loki/api/v1/push", json.dumps(body).encode())
 
 
+# Old on purpose: it has known vulnerabilities, and its content can't change. It has pip 20.3.1, a package
+# that DEPS can match. DEPS reads advisories for language packages, not for those of Alpine or Debian,
+# and compares version ranges only for Go and npm. For Python the advisory has to list the versions.
+IMAGE = "python:3.9.0-alpine"
+IMAGE_DIGEST = "python@sha256:4f481d10f0d73788fc92abc10719893e35ea9e39384dfd7078ab75632ff1b8af"
+IMAGE_CVE = "CVE-2099-0050"  # made up, for pip in that image. In KEV, and EPSS says 0.95
+
+
+def sboms():
+    """Two releases of a made-up shop. The second has a newer lib-a."""
+    def sbom(**versions):
+        parts = [{"type": "library", "name": n.replace("_", "-"), "version": v, "bom-ref": n, "purl": f"pkg:npm/{n.replace('_', '-')}@{v}"} for n, v in versions.items()]
+        return {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "metadata": {"component": {"type": "application", "name": "lab-shop", "bom-ref": "root", "purl": "pkg:npm/lab-shop"}},
+                "components": parts, "dependencies": [{"ref": "root", "dependsOn": [p["bom-ref"] for p in parts]}]}
+    return [("1.0", sbom(lib_a="1.0.0", lib_b="2.0.0", lib_c="3.0.0")), ("1.1", sbom(lib_a="1.1.0", lib_b="2.0.0", lib_c="3.0.0"))]
+
+
+def advisories():
+    """lib-a before 1.1.0 (in KEV, critical), every lib-b (not in KEV, medium), and pip in IMAGE."""
+    def one(cve, ecosystem, name, severity, *events, versions=()):
+        return {"id": "OSV-" + cve, "aliases": [cve], "modified": "2026-01-01T00:00:00Z", "database_specific": {"severity": severity},
+                "affected": [{"package": {"ecosystem": ecosystem, "name": name}, "versions": list(versions),
+                              "ranges": [{"type": "SEMVER" if ecosystem == "npm" else "ECOSYSTEM", "events": [{"introduced": "0"}, *events]}]}]}
+    return [one("CVE-2099-0001", "npm", "lib-a", "CRITICAL", {"fixed": "1.1.0"}), one("CVE-2099-0003", "npm", "lib-b", "MEDIUM"),
+            one(IMAGE_CVE, "PyPI", "pip", "HIGH", {"fixed": "21.0.0"}, versions=["20.3.1"])]
+
+
+def falco(folder, events, drops):
+    """Falco's own metrics, and the image that the pretend Docker daemon runs."""
+    lines = "".join(f"# TYPE {n} {k}\n{n} {v}\n" for n, k, v in (
+        ("falcosecurity_scap_n_evts_total", "counter", events), ("falcosecurity_scap_n_drops_total", "counter", drops),
+        ("falcosecurity_falco_cpu_usage_ratio", "gauge", 0.1), ("falcosecurity_falco_memory_rss_bytes", "gauge", 5e7),
+        ("falcosecurity_falco_duration_seconds_total", "counter", 600)))
+    for name, text in (("metrics.txt", lines), ("image.json", json.dumps({
+            "Id": "sha256:" + "0" * 64, "RepoTags": [IMAGE], "RepoDigests": [IMAGE_DIGEST], "Os": "linux", "Architecture": "amd64"}))):
+        tmp = folder / f".{name}"
+        tmp.write_text(text)
+        tmp.chmod(0o644)
+        tmp.replace(folder / name)
+
+
+def falco_event(n, priority="Warning"):
+    """What Falco sends to Falcosidekick."""
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f000Z")
+    return {"output": f"{now}: {priority} Lab delivery test {n}", "priority": priority, "rule": "Lab delivery test", "source": "syscall", "hostname": "lab-sensor",
+            "time": now, "tags": ["lab", "mitre_discovery"], "output_fields": {"proc.name": "lab", "n": n}}
+
+
+HOST = "OIB's collectors are left out, they read the host"
+# Panels of OIB that need its collectors, which read the host through the Docker socket and /proc.
+# The full profile runs them, in virtual machines.
 EMPTY = [
     ("vib", "vib-overview", "no scan failed", ["Failed Scans"]),
     ("tib", "tib-overview", "no file was imported", ["Oldest Import"]),
@@ -133,7 +184,21 @@ EMPTY = [
     ("sib", "sib-coding-agents", "smoke has no sensor that sees coding agents",
      ["Falco coding-agent hits", "Falco coding-agent hits by rule", "Falco coding-agent hits by session", "Falco coding-agent alerts"]),
     ("sib", "sib-coding-agents", "no setup problem was made up", ["HIB setup problems"]),
+    ("deps", "deps-changes", "no such change was made up", ["Relationships, suppliers, hashes and licences", "Different SBOMs for a release"]),
+    ("deps", "deps-licenses", "no licence changed", ["Changed terms"]),
+    ("deps", "deps-health", "needs two imports at different times", ["Mean duration · seconds"]),
+    ("oib", "oib-host-metrics", HOST, ["Hostname", "Kernel", "Uptime", "CPU Cores", "Total RAM", "Root Disk", "CPU Usage", "CPU Usage by Mode", "Load Average", "Memory Usage",
+     "Memory Breakdown", "Swap Usage", "Root Disk Usage", "Filesystem Space", "Disk I/O", "Network Traffic", "Network Packets"]),
+    ("oib", "oib-system-overview", HOST, ["CPU Usage", "CPU Usage per Core", "Memory Usage", "Disk Usage", "Running Containers", "Container CPU Usage", "Container Memory Usage"]),
+    ("oib", "oib-logs-explorer", HOST, ["All Docker Container Logs", "Log Volume by Container", "⚠️ Errors & Warnings"]),
+    ("oib", "oib-internals", HOST, ["OIB Container CPU Usage", "OIB Container Memory Usage"]),
+    ("oib", "oib-request-latency", "no k6 load test ran", ["Virtual Users (VUs)", "Request Rate", "Error Rate", "HTTP Request Duration Percentiles", "HTTP Request Timing Breakdown (p99)"]),
 ]
+
+
+# Counted by hand from sboms() and advisories(): lib-a in release 1.0 only, lib-b in both.
+DEPS_TILES = {"deps-exposure": {"Vulnerabilities": 2, "Component identities": 2, "Projects": 1, "Critical or high": 1, "Known exploited": 1, "Ransomware": 1},
+              "deps-inventory": {"Projects": 1, "Releases": 2}}
 
 
 def contract(now, products):
@@ -148,6 +213,9 @@ def contract(now, products):
             checks.append({"product": product, "dashboard": dashboard, "panel": panel, **want})
     for s in ("Critical", "High", "Medium"):
         add("vib", "vib-overview", f"{s} CVEs", value=severity[s.upper()])
+    for dashboard, tiles in DEPS_TILES.items():
+        for panel, value in tiles.items():
+            add("deps", dashboard, panel, value=value)
     add("vib", "vib-overview", "Images Scanned", value=len({f[1] for f in FINDINGS} | set(CLEAN)))
     add("vib", "vib-overview", "Scan Errors", value=0)
     add("tib", "tib-overview", "Your Known-exploited CVEs", value=len(mine & KEV.keys()))

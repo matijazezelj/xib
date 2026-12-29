@@ -36,6 +36,7 @@ PROFILES = {
     #               memory GB, disk GB, CPUs, KVM
     "smoke":        (3, 5, 2, False),
     "integration":  (8, 20, 4, False),
+    "soak":         (8, 20, 4, False),
     "full":         (24, 60, 8, True),
     "distributed":  (16, 40, 6, True),
 }
@@ -112,7 +113,7 @@ class Run:
 def doctor(profile, quiet=False):
     """Returns the reasons why this machine can't run the profile."""
     problems, notes = [], []
-    for tool, why in (("docker", "https://docs.docker.com/engine/install/"), ("git", "to fetch the products"), ("go", "to build iab")):
+    for tool, why in (("docker", "https://docs.docker.com/engine/install/"), ("git", "to fetch the products")):
         if not shutil.which(tool):
             problems.append(f"{tool} is missing: {why}")
     info = {}
@@ -146,6 +147,8 @@ def doctor(profile, quiet=False):
     if kvm and not have["kvm"]:
         problems.append(f"{profile} starts virtual machines and needs /dev/kvm, readable and writable by you")
     problems += stack.missing_sources(profile)
+    if not shutil.which("go"):
+        notes.append("Go is missing, iab is built in a container")
     if profile not in checks.PROFILES:
         problems.append(f"{profile} is not implemented yet, see STATUS.md")
     if not quiet:
@@ -214,11 +217,12 @@ def down(r):
     left = dock.remove(r.id, r.s["resources"], r.say)
     r.check("cleanup", "FAIL" if left else "PASS", "; ".join(left))
     if "before" in r.s:
-        other = dock.changed(r.s["before"], dock.snapshot())
-        r.check("isolation: nothing else on this Docker changed", "FAIL" if other else "PASS", "; ".join(other[:10]))
+        other, crashed = dock.changed(r.s["before"], dock.snapshot())
+        r.check("isolation: nothing else on this Docker changed", "FAIL" if other else "DEGRADED" if crashed else "PASS",
+                "; ".join(other[:10] + [f"{c} crashed and was restarted by Docker" for c in crashed]))
     r.s["phase"] = "removed"
     r.save()
-    for d in ("src", "build", "iab", "feeds", "compose"):
+    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work"):
         shutil.rmtree(r.dir / d, ignore_errors=True)
 
 

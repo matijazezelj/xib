@@ -58,7 +58,7 @@ clean:
 # ---------- Integration lab, see tests/integration/README.md ----------
 PROFILE ?= smoke
 LAB = python3 tests/integration/lab.py
-.PHONY: lab-doctor lab-up lab-seed lab-test lab-report lab-down lab-clean lab-run lab-self-test
+.PHONY: lab-soak lab-doctor lab-up lab-seed lab-test lab-report lab-down lab-clean lab-run lab-self-test
 
 lab-doctor: ## Can this machine run PROFILE?
 	@$(LAB) doctor --profile $(PROFILE)
@@ -68,5 +68,7 @@ lab-up:
 	@$(LAB) up --profile $(PROFILE)
 lab-seed lab-test lab-report lab-down lab-clean:
 	@$(LAB) $(@:lab-%=%)
+lab-soak: ## Steady traffic for DURATION, 2h by default
+	@DURATION=$(or $(DURATION),2h) $(LAB) run --profile soak
 lab-self-test: ## The lab's own tests, without Docker
 	@python3 -m unittest discover -s tests/integration -p 'test_*.py'
