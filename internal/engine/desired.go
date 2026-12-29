@@ -25,6 +25,7 @@ const (
 // Item is one resource that should exist.
 type Item struct {
 	Kind, UID, Title, Owner, Host string
+	Own                           string // a dashboard's UID in the product itself
 	Folder                        string
 	Needs                         []string // data source UIDs that must answer first
 	Body                          map[string]any
@@ -148,6 +149,7 @@ func Build(c *config.Config, cat catalog.Catalog) (*Desired, error) {
 		added := false
 		for _, b := range e.Dashboards {
 			j := parsed[b.Path]
+			own := j["uid"].(string)
 			used, err := grafana.Transform(j, m)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", p.Product, err)
@@ -171,7 +173,7 @@ func Build(c *config.Config, cat catalog.Catalog) (*Desired, error) {
 			}
 			added = true
 			uid := j["uid"].(string)
-			boards = append(boards, Item{Kind: Dashboard, UID: uid, Title: title, Owner: owner, Host: c.Infrastructure.GrafanaHost(), Folder: folder, Needs: needs, Body: j})
+			boards = append(boards, Item{Kind: Dashboard, UID: uid, Own: own, Title: title, Owner: owner, Host: c.Infrastructure.GrafanaHost(), Folder: folder, Needs: needs, Body: j})
 			row.Boards = append(row.Boards, [2]string{title, uid})
 		}
 		if added {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/matijazezelj/xib/internal/grafana"
@@ -38,59 +39,14 @@ func Verify(ctx context.Context, g *grafana.Client, d *Desired) ([]PanelCheck, e
 			out = append(out, PanelCheck{Dashboard: i.Title, UID: i.UID, Owner: i.Owner, Status: "FAILED", Error: "the dashboard is not in Grafana"})
 			continue
 		}
-		vars, unknown := variables(b)
-		from, to := "now-6h", "now"
-		if t, ok := b["time"].(map[string]any); ok {
-			if s, ok := t["from"].(string); ok {
-				from = s
-			}
-			if s, ok := t["to"].(string); ok {
-				to = s
-			}
-		}
-		for _, p := range flatten(b["panels"]) {
-			var qs []any
-			skip := ""
-			targets, _ := p["targets"].([]any)
-			for n, t := range targets {
-				t, ok := t.(map[string]any)
-				if !ok || t["hide"] == true {
-					continue
-				}
-				q := map[string]any{}
-				for k, v := range t {
-					if s, ok := v.(string); ok {
-						v = vars.expand(s)
-						for _, u := range unknown {
-							if regexp.MustCompile(`\$\{?` + regexp.QuoteMeta(u) + `\b`).MatchString(s) {
-								skip = "variable " + u + " has no value to test with"
-							}
-						}
-					}
-					q[k] = v
-				}
-				if q["datasource"] == nil {
-					q["datasource"] = p["datasource"]
-				}
-				if ds, _ := q["datasource"].(map[string]any); ds != nil && strings.HasPrefix(fmt.Sprint(ds["uid"]), "-- ") {
-					continue
-				}
-				if q["refId"] == nil {
-					q["refId"] = string(rune('A' + n))
-				}
-				q["intervalMs"], q["maxDataPoints"] = 60000, 500
-				qs = append(qs, q)
-			}
-			if len(qs) == 0 {
-				continue
-			}
-			c := PanelCheck{Dashboard: i.Title, UID: i.UID, Owner: i.Owner, Panel: fmt.Sprint(p["title"])}
-			if skip != "" {
-				c.Status, c.Error = "UNVERIFIED", skip
+		for _, p := range panels(b, nil) {
+			c := PanelCheck{Dashboard: i.Title, UID: i.UID, Owner: i.Owner, Panel: p.title}
+			if p.skip != "" {
+				c.Status, c.Error = "UNVERIFIED", p.skip
 				out = append(out, c)
 				continue
 			}
-			res, err := g.Query(ctx, from, to, qs)
+			res, err := g.Query(ctx, p.from, p.to, p.queries)
 			switch s := grafana.Status(err); {
 			case err != nil && (s == 0 || s == 401 || s == 403):
 				return out, err
@@ -112,6 +68,72 @@ func Verify(ctx context.Context, g *grafana.Client, d *Desired) ([]PanelCheck, e
 		}
 	}
 	return out, nil
+}
+
+// panel is a panel with its queries, ready to send.
+type panel struct {
+	title    string
+	id       string
+	def      map[string]any
+	queries  []any
+	skip     string // why it can't be tested
+	from, to string
+}
+
+// panels returns every panel that queries a data source. set replaces the values of variables.
+func panels(b map[string]any, set map[string]string) []panel {
+	vars, unknown := variables(b)
+	for k, v := range set {
+		vars[k] = v
+		unknown = slices.DeleteFunc(unknown, func(u string) bool { return u == k })
+	}
+	from, to := "now-6h", "now"
+	if t, ok := b["time"].(map[string]any); ok {
+		if s, ok := t["from"].(string); ok {
+			from = s
+		}
+		if s, ok := t["to"].(string); ok {
+			to = s
+		}
+	}
+	var out []panel
+	for _, def := range flatten(b["panels"]) {
+		p := panel{title: fmt.Sprint(def["title"]), id: fmt.Sprint(def["id"]), def: def, from: from, to: to}
+		targets, _ := def["targets"].([]any)
+		for n, t := range targets {
+			t, ok := t.(map[string]any)
+			if !ok || t["hide"] == true {
+				continue
+			}
+			q := map[string]any{}
+			for k, v := range t {
+				if s, ok := v.(string); ok {
+					v = vars.expand(s)
+					for _, u := range unknown {
+						if regexp.MustCompile(`\$\{?` + regexp.QuoteMeta(u) + `\b`).MatchString(s) {
+							p.skip = "variable " + u + " has no value to test with"
+						}
+					}
+				}
+				q[k] = v
+			}
+			if q["datasource"] == nil {
+				q["datasource"] = def["datasource"]
+			}
+			if ds, _ := q["datasource"].(map[string]any); ds != nil && strings.HasPrefix(fmt.Sprint(ds["uid"]), "-- ") {
+				continue
+			}
+			if q["refId"] == nil {
+				q["refId"] = string(rune('A' + n))
+			}
+			q["intervalMs"], q["maxDataPoints"] = 60000, 500
+			p.queries = append(p.queries, q)
+		}
+		if len(p.queries) > 0 {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func flatten(v any) []map[string]any {
