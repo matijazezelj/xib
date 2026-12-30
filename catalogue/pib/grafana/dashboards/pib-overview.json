@@ -13,7 +13,8 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Expiring Critical (< 7d)",
+      "title": "Expiring Critical",
+      "description": "Certificates inside their critical window: CRITICAL_DAYS (default 7), capped at 1/10 of the certificate's lifetime so a 24 h cert is only critical in its last 2.4 h.",
       "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"] },
@@ -37,7 +38,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_certs_expiring_critical[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(pib_certs_expiring_critical[8h])",
         "legendFormat": "Critical",
         "refId": "A"
       }]
@@ -45,7 +46,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Expiring Soon (< 30d)",
+      "title": "Expiring Soon",
+      "description": "Certificates inside their warning window: WARN_DAYS (default 30), capped at 1/3 of the certificate's lifetime.",
       "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"] },
@@ -69,7 +71,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_certs_expiring_warning[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(pib_certs_expiring_warning[8h])",
         "legendFormat": "Warning",
         "refId": "A"
       }]
@@ -101,7 +103,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_certs_expired[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(pib_certs_expired[8h])",
         "legendFormat": "Expired",
         "refId": "A"
       }]
@@ -134,7 +136,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_certs_unreachable[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(pib_certs_unreachable[8h])",
         "legendFormat": "Unreachable",
         "refId": "A"
       }]
@@ -160,7 +162,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_certs_total[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(pib_certs_total[8h])",
         "legendFormat": "Certs",
         "refId": "A"
       }]
@@ -187,7 +189,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "pib_last_scan_timestamp",
+        "instant": true, "range": false, "expr": "last_over_time(pib_last_scan_timestamp[7d])",
         "legendFormat": "Last Scan",
         "refId": "A"
       }]
@@ -196,10 +198,10 @@
       "id": 6,
       "type": "table",
       "title": "Certificate Inventory",
-      "description": "All monitored TLS certificates with expiry status",
+      "description": "All monitored TLS certificates. Time remaining is counted from the expiry date, so it stays current between scans. Status uses the same lifetime-capped thresholds as the counters above. Rows from hosts or certificates that the last scan no longer saw are dropped; an unreachable host keeps its last known row.",
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 4 },
       "options": {
-        "sortBy": [{ "displayName": "Days Remaining", "desc": false }],
+        "sortBy": [{ "displayName": "Time Remaining", "desc": false }],
         "footer": { "show": false }
       },
       "fieldConfig": {
@@ -210,42 +212,54 @@
           { "matcher": { "id": "byName", "options": "issuer" }, "properties": [{ "id": "displayName", "value": "Issuer" }] },
           { "matcher": { "id": "byName", "options": "sans" }, "properties": [{ "id": "displayName", "value": "SANs" }] },
           {
-            "matcher": { "id": "byName", "options": "Value" },
+            "matcher": { "id": "byName", "options": "Value #A" },
             "properties": [
-              { "id": "displayName", "value": "Days Remaining" },
+              { "id": "displayName", "value": "Time Remaining" },
+              { "id": "unit", "value": "dtdurations" },
+              { "id": "custom.width", "value": 200 }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Value #B" },
+            "properties": [
+              { "id": "displayName", "value": "Status" },
               { "id": "custom.width", "value": 140 },
-              { "id": "custom.displayMode", "value": "color-background" },
-              { "id": "color", "value": { "mode": "thresholds" } },
-              { "id": "thresholds", "value": {
-                "mode": "absolute",
-                "steps": [
-                  { "color": "dark-red", "value": null },
-                  { "color": "red", "value": 0 },
-                  { "color": "orange", "value": 7 },
-                  { "color": "yellow", "value": 30 },
-                  { "color": "green", "value": 60 }
-                ]
-              }}
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              { "id": "mappings", "value": [{ "type": "value", "options": {
+                "0": { "text": "OK", "color": "green" },
+                "1": { "text": "Expiring soon", "color": "orange" },
+                "2": { "text": "Critical", "color": "red" },
+                "3": { "text": "Expired", "color": "dark-red" }
+              }}]}
             ]
           }
         ]
       },
       "transformations": [
-        { "id": "labelsToFields", "options": { "valueLabel": "value", "mode": "columns" } },
+        { "id": "merge", "options": {} },
         { "id": "organize", "options": { "excludeByName": { "Time": true, "__name__": true }, "indexByName": {}, "renameByName": {} } }
       ],
-      "targets": [{
-        "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "last_over_time(pib_cert_days_remaining[8h])",
-        "instant": true,
-        "legendFormat": "{{host}}",
-        "refId": "A"
-      }]
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "pib-vm" },
+          "expr": "(last_over_time(pib_cert_expiry_timestamp[8h]) / 1000 - time()) and on(host, cn, issuer, sans) (tlast_over_time(pib_cert_expiry_timestamp[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60)) or (last_over_time(pib_cert_expiry_timestamp[8h]) / 1000 - time()) and on(host) (last_over_time(pib_cert_check_success[8h]) == 0 and tlast_over_time(pib_cert_check_success[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60))",
+          "instant": true,
+          "format": "table",
+          "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "pib-vm" },
+          "expr": "last_over_time(pib_cert_status[8h]) and on(host, cn, issuer, sans) (tlast_over_time(pib_cert_status[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60)) or last_over_time(pib_cert_status[8h]) and on(host) (last_over_time(pib_cert_check_success[8h]) == 0 and tlast_over_time(pib_cert_check_success[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60))",
+          "instant": true,
+          "format": "table",
+          "refId": "B"
+        }
+      ]
     },
     {
       "id": 7,
       "type": "timeseries",
-      "title": "Days Remaining Over Time",
+      "title": "Time Remaining Over Time",
       "description": "Certificate expiry countdown — watch for certs approaching zero",
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 16 },
       "options": {
@@ -262,21 +276,21 @@
             "showPoints": "auto",
             "spanNulls": true
           },
-          "unit": "d",
+          "unit": "s",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               { "color": "red", "value": null },
-              { "color": "orange", "value": 7 },
-              { "color": "yellow", "value": 30 },
-              { "color": "green", "value": 60 }
+              { "color": "orange", "value": 604800 },
+              { "color": "yellow", "value": 2592000 },
+              { "color": "green", "value": 5184000 }
             ]
           }
         }
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "pib-vm" },
-        "expr": "pib_cert_days_remaining",
+        "expr": "(last_over_time(pib_cert_expiry_timestamp[8h]) / 1000 - time()) and on(host, cn, issuer, sans) (tlast_over_time(pib_cert_expiry_timestamp[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60)) or (last_over_time(pib_cert_expiry_timestamp[8h]) / 1000 - time()) and on(host) (last_over_time(pib_cert_check_success[8h]) == 0 and tlast_over_time(pib_cert_check_success[8h]) > (scalar(last_over_time(pib_last_scan_timestamp[8h])) / 1000 - 60))",
         "legendFormat": "{{host}} ({{cn}})",
         "refId": "A"
       }]

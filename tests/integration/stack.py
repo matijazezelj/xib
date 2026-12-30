@@ -142,10 +142,21 @@ def fetch(r, product):
     return target
 
 
-def build_iab(r, name="iab", released=False):
-    """Toolbox with a catalogue that has the dashboards of the commits under test, or of the releases."""
+def released_tag():
+    """The newest release that isn't the commit under test."""
+    tags = git(ROOT, "tag", "--sort=-v:refname", "--list", "v*", text=True).split()
+    here = git(ROOT, "tag", "--points-at", "HEAD", text=True).split()
+    return next((t for t in tags if t not in here), None)
+
+
+def build_iab(r, name="iab", released=None):
+    """Toolbox with a catalogue that has the dashboards of the versions under test. Or a released Toolbox, by its tag."""
     root = ROOT
-    if candidates() and not released:
+    if released:
+        root = r.dir / "build-released"
+        root.mkdir()
+        subprocess.run(["tar", "-xf", "-", "-C", str(root)], input=git(ROOT, "archive", "--format=tar", released, "go.mod", "go.sum", "cmd", "internal", "catalogue"), check=True)
+    elif candidates():
         root = r.dir / "build"
         root.mkdir()
         subprocess.run(["cp", "-R", *(str(ROOT / x) for x in ("go.mod", "go.sum", "cmd", "internal", "catalogue")), str(root)], check=True)
@@ -161,6 +172,8 @@ def build_iab(r, name="iab", released=False):
     b = subprocess.run(command, cwd=root, capture_output=True, text=True, env=os.environ | {"CGO_ENABLED": "0"})
     if b.returncode:
         raise RuntimeError("iab doesn't build: " + b.stderr[-800:])
+    if released:
+        return
     commit = git(ROOT, "rev-parse", "HEAD", text=True).strip()
     dirty = bool(git(ROOT, "status", "--porcelain", "--", "cmd", "internal", "catalogue", text=True).strip())
     r.s["versions"]["toolbox"] = {"commit": commit, "version": "candidate", "uncommitted_changes": dirty}

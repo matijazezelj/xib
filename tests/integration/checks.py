@@ -365,6 +365,20 @@ def sensors(r):
     state = lambda: next(iter(query(r, "sib-prometheus", expression).values()), None)
     folder, counters = r.dir / "fakes", {"events": 0, "drops": 0}
 
+    def shown(name, tile):
+        """The same answer through Toolbox's copy of the dashboard. The counters go on, or the sensor would seem idle."""
+        k = {"schema_version": 1, "checks": [{"product": "sib", "dashboard": "sib-sensor-health", "panel": tile, "value": 1}]}
+
+        def step():
+            counters["events"] += 1000
+            data.falco(folder, **counters)
+            return not bad(verify(r, k)[1], "correctness")
+        try:
+            stack.wait(name, step, 60)
+            return True
+        except RuntimeError:
+            return False
+
     def run(name, want, drops, seconds):
         def step():
             counters["events"] += 1000
@@ -379,6 +393,8 @@ def sensors(r):
         except RuntimeError:
             r.check(name, "FAIL", f"the state is {state()}, expected {want}", time.time() - t)
     run(names[0], 2, 0, 90)
+    copy_ = "sib: the shared Sensor Health shows a healthy sensor"
+    r.check(copy_, "PASS" if shown(copy_, "Healthy") else "FAIL")
     r.event("fault: the sensor loses 10% of its events")
     run(names[1], 1, 100, 120)
     r.event("fault: the sensor is silent")
@@ -471,11 +487,13 @@ def interrupted(r):
 
 
 def upgrade(r):
-    """The released Toolbox installs the released dashboards. The one under test must bring them up to date."""
+    """The released Toolbox installs its dashboards. The one under test must bring them up to date."""
     name = "an upgrade from the released dashboards gives the right numbers"
-    if not stack.candidates():
-        return r.check(name, "SKIPPED", "nothing to upgrade to: LAB_SOURCES names no commit", required=False)
-    stack.build_iab(r, "iab-released", released=True)
+    tag = stack.released_tag()
+    if not tag:
+        return r.check(name, "SKIPPED", "this clone has no tag of a released Toolbox, get them with: git fetch --tags", required=False)
+    stack.build_iab(r, "iab-released", released=tag)
+    r.s["versions"]["toolbox, upgraded from"] = {"commit": stack.git(stack.ROOT, "rev-parse", tag + "^{commit}", text=True).strip(), "version": tag[1:]}
     stack.iab(r, "apply", "--yes", "--remove")
     stack.config(r, ["tib"])
     stack.iab(r, "apply", "--yes", "--remove")
@@ -601,7 +619,7 @@ REQUIRED = {"smoke": ["apply", "a second apply has nothing to do", "detects a st
 REQUIRED["integration"] = REQUIRED["smoke"] + (ai.NAMES if os.getenv("LIVE_AI") == "1" else []) + [
     "shop: every request gets its expected answer", "shop: orders in Prometheus match those sent", "shop: orders are traced", "oib: status tiles are right",
     "redis outage: orders still succeed", "redis outage: orders get slower", "redis outage: visible in Prometheus", "redis outage: recovers",
-    "sib: every alert reaches Loki once", "sib: a healthy sensor is healthy", "sib: a sensor that loses events is degraded", "sib: a silent sensor is unavailable",
+    "sib: every alert reaches Loki once", "sib: a healthy sensor is healthy", "sib: a sensor that loses events is degraded", "sib: a silent sensor is unavailable", "sib: the shared Sensor Health shows a healthy sensor",
     "VIB's SBOM leads DEPS to a known-exploited CVE from TIB", "vib: a real scan reaches the dashboard", "the made-up scan has the shape of a real one",
     *(f"survives a restart: {x}" for x in ("shared/grafana", "sib/loki", "vib/vib-victoriametrics", "tib/tib-victoriametrics", "oib-metrics/prometheus")),
     "the shared Grafana works without the products' own",

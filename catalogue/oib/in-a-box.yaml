@@ -8,8 +8,8 @@ product:
   capabilities: [infrastructure-monitoring, log-aggregation, application-tracing, continuous-profiling]
 source:
   repository: https://github.com/matijazezelj/oib
-  version: 1.5.0
-  revision: b271411839f2687c257a6ff4bb9a708cfa97dbd8
+  version: 1.6.0
+  revision: cb1419f15917a296116cf2c5f9ead7be121b50f0
 recognise:
   services: [oib-prometheus]
 datasources:
@@ -63,7 +63,7 @@ dashboards:
   - path: grafana/provisioning/dashboards/json/logs-explorer.json
     sha256: 9d40aa5f01c7d7286b94cd9ca7f194b129872dab9a281d025a8fb141da1f4a16
   - path: grafana/provisioning/dashboards/json/oib-internals.json
-    sha256: d7f1a38dd7721ca429e9a4ebc5e0f03c3c279346238116a565e2544179a8799c
+    sha256: a95d371bcb99d45c863c3aec427c872f84b124c509a3f2059078e5824167dc69
   - path: grafana/provisioning/dashboards/json/profiles-explorer.json
     sha256: 5a229f2e669b8cbbc504cafe13f677e99133b39d75a86514d9907ad1feafbe88
   - path: grafana/provisioning/dashboards/json/request-latency.json
