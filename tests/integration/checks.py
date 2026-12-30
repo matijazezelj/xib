@@ -147,14 +147,19 @@ def removal(r):
     k["checks"] = [c for c in k["checks"] if c["product"] != "vib"]
     k["empty"] = [c for c in k["empty"] if c["product"] != "vib"]
     k["standalone"].pop("vib")
-    others = lambda a: sorted((c["product"], c.get("dashboard", ""), c.get("panel", ""), c["result"]) for c in a["checks"]
+    # A graph that the contract allows to be empty may have its first point by now, so both count as fine.
+    others = lambda a: sorted((c["product"], c.get("dashboard", ""), c.get("panel", ""), "fine" if c["result"] in FINE else c["result"]) for c in a["checks"]
                               if c["product"] in ("sib", "tib") and c["level"] != "parity")
-    same = others(verify(r, k)[1]) == others(r.s["verified"])
-    r.check("removing a product leaves the others alone", "PASS" if code == 0 and same else "FAIL", message[-300:] if code else "" if same else "the other products' results changed")
+    before = set(others(r.s["verified"]))
+
+    def differs(answer):
+        return "; ".join(" / ".join(x) for x in sorted(set(others(answer)) - before)[:5]) or ("panels are missing" if set(others(answer)) != before else "")
+    changed = differs(verify(r, k)[1])
+    r.check("removing a product leaves the others alone", "FAIL" if code or changed else "PASS", message[-300:] if code else changed)
     stack.config(r)
     code, _, message = stack.iab(r, "apply", "--yes")
-    back = others(verify(r)[1]) == others(r.s["verified"])
-    r.check("adding it again works", "PASS" if code == 0 and back else "FAIL", message[-300:] if code else "")
+    changed = differs(verify(r)[1])
+    r.check("adding it again works", "FAIL" if code or changed else "PASS", message[-300:] if code else changed)
     url, auth = r.s["urls"]["grafana-shared"], "Bearer " + r.s["secrets"]["token-shared"]
     now = stack.http(f"{url}/api/dashboards/uid/somebody-elses", auth=auth)
     r.check("somebody else's dashboard is untouched", "PASS" if now == r.s["foreign"] else "FAIL")
