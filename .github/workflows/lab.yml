@@ -28,7 +28,7 @@ concurrency:
 jobs:
   lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.profile == 'integration' && 45 || 15 }}
     env:
       PROFILE: ${{ inputs.profile || 'smoke' }}  # a pull request has no inputs
     steps:
