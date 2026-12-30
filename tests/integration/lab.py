@@ -6,6 +6,7 @@ removed after a crash too. Nothing else is ever stopped, changed or deleted.
 """
 
 import argparse
+import itertools
 import json
 import os
 import platform
@@ -148,6 +149,14 @@ def doctor(profile, quiet=False):
         problems.append(f"{profile} starts virtual machines and needs /dev/kvm, readable and writable by you")
     if profile == "full" and os.getuid() != 1000:
         problems.append(f"full runs SIB's Ansible image, whose user has ID 1000 and must be able to read the lab's SSH key. Yours is {os.getuid()}")
+    if platform.system() == "Linux" and not shutil.which("ip"):
+        problems.append("ip is missing (package iproute2), the lab needs it to keep its networks away from yours")
+    elif info.get("ServerVersion"):
+        try:
+            if len(list(itertools.islice(dock.subnets(dock.in_use()), 20))) < 20:
+                problems.append("The lab's network range is in use on this machine. Name a free one, for example LAB_SUBNETS=10.77.0.0/16")
+        except (dock.Refused, ValueError) as e:
+            problems.append(str(e))
     problems += stack.missing_sources(profile)
     if not shutil.which("go"):
         notes.append("Go is missing, iab is built in a container")
@@ -176,7 +185,7 @@ def up(profile):
     r = Run.new(profile)
     r.say(f"Run {r.id}, profile {profile}")
     r.s["before"] = dock.snapshot()
-    r.s["environment"] = have | {"options": " ".join(f"{k}={os.environ[k]}" for k in ("LIVE_AI", "LAB_CLOCK", "DURATION") if os.getenv(k)) or "none", "system": platform.system(), "machine": platform.machine(), "kernel": platform.release(),
+    r.s["environment"] = have | {"options": " ".join(f"{k}={os.environ[k]}" for k in ("LIVE_AI", "LAB_CLOCK", "LAB_SUBNETS", "DURATION") if os.getenv(k)) or "none", "system": platform.system(), "machine": platform.machine(), "kernel": platform.release(),
                                  "docker": dock.docker("version", "--format", "{{.Server.Version}}"),
                                  "compose": dock.docker("compose", "version", "--short"), "python": platform.python_version()}
     r.save()

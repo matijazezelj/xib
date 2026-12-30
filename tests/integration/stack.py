@@ -195,7 +195,7 @@ def write(r, product, config):
     for n in config["networks"].values():
         if n["name"] not in r.s["resources"].get("network", []):
             r.record("network", n["name"])
-            dock.docker("network", "create", "--label", f"{dock.LABEL}={r.id}", n["name"])
+            dock.network(r.id, n["name"])
     with open(os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
         json.dump(config, out)
 

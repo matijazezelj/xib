@@ -164,6 +164,58 @@ class TestDecision(unittest.TestCase):
             self.assertGreater(len(checks.required(p)), len(checks.ALWAYS))
 
 
+class TestNetworks(unittest.TestCase):
+    ROUTES = """default via 192.0.2.1 dev eth0 proto dhcp
+0.0.0.0/1 dev tun0
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1
+10.213.4.0/22 dev wg0 proto static
+local 198.51.100.7 dev eth0 table local proto kernel scope host src 198.51.100.7
+broadcast 198.51.100.255 dev eth0 table local
+"""
+    TCP = """  sl  local_address rem_address   st tx_queue
+   0: 0100007F:0016 00000000:0000 0A 00000000:00000000
+   1: 076433C6:0016 0500D50A:C350 01 00000000:00000000
+   2: 076433C6:0016 0501D50A:C350 06 00000000:00000000
+"""
+
+    def free(self, used, pool=None):
+        with mock.patch.dict(os.environ, {"LAB_SUBNETS": pool} if pool else {}):
+            if not pool:
+                os.environ.pop("LAB_SUBNETS", None)
+            return [str(n) for n in dock.subnets(used)]
+
+    def test_routes(self):
+        self.assertEqual([str(n) for n in dock.routed(self.ROUTES)], ["172.17.0.0/16", "10.213.4.0/22", "198.51.100.7/32", "198.51.100.255/32"])
+
+    def test_who_is_connected(self):
+        self.assertEqual({str(n) for n in dock.peers(self.TCP)}, {"10.213.0.5/32"})
+        six = "head\n 0: 0:0016 0000000000000000FFFF00000502D50A:C350 01 x\n 1: 0:0016 000080FE00000000FFFF00000502D50A:C350 01 x\n"
+        self.assertEqual({str(n) for n in dock.peers(six)}, {"10.213.2.5/32"})
+
+    def test_free_ranges_avoid_all_of_them(self):
+        free = self.free(dock.routed(self.ROUTES) + list(dock.peers(self.TCP)))
+        self.assertEqual(free[:4], ["10.213.1.0/24", "10.213.2.0/24", "10.213.3.0/24", "10.213.8.0/24"])
+
+    def test_the_operator_is_only_known_by_the_connection(self):
+        """A /20 of Docker's covered the operator, who came in through the default gateway: the server seemed dead."""
+        with mock.patch.dict(os.environ, {"SSH_CONNECTION": "10.213.0.5 50000 198.51.100.7 22"}), \
+                mock.patch.object(dock, "docker", return_value=""), mock.patch.object(dock.sys, "platform", "darwin"):
+            self.assertEqual(self.free(dock.in_use())[0], "10.213.1.0/24")
+
+    def test_a_faster_run_and_a_full_range(self):
+        made = mock.Mock(side_effect=[RuntimeError("invalid pool request: Pool overlaps with other one on this address space"), "id"])
+        with mock.patch.object(dock, "in_use", return_value=[]), mock.patch.object(dock, "docker", made):
+            self.assertEqual(dock.network(RUN, "x"), "id")
+            self.assertIn("10.213.1.0/24", made.call_args[0])
+        with mock.patch.object(dock, "in_use", return_value=[dock.ipaddress.ip_network("10.0.0.0/8")]), self.assertRaises(dock.Refused):
+            dock.network(RUN, "x")
+
+    def test_unsafe_ranges_are_refused(self):
+        for pool in ("8.8.0.0/16", "10.1.2.0/24"):
+            with self.assertRaises(dock.Refused):
+                self.free([], pool)
+
+
 class TestShim(unittest.TestCase):
     """Products' backup commands may only reach this run."""
     def setUp(self):

@@ -1,13 +1,17 @@
 """Everything that touches Docker. A run owns what carries its label and is in its state file."""
 
 import copy
+import ipaddress
 import json
 import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 LABEL = "iab.lab.run"
 SAFE_CAPS = {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "NET_BIND_SERVICE", "KILL"}
+SUBNETS = "10.213.0.0/16"
 KINDS = ("container", "volume", "network", "image")
 
 
@@ -109,6 +113,59 @@ def isolate(config, run_id, product, work: Path, services=None, environment=None
     c["volumes"] = volumes
     c["networks"] = {n: {"name": full, "external": True} for n, full in networks.items()}
     return c
+
+
+def routed(text):
+    """The networks in the output of `ip -4 route show table all`. A default route, also one that a VPN splits in halves, covers everything and says nothing."""
+    found = [ipaddress.ip_network(m[1], strict=False) for m in re.finditer(r"(?m)^(?:[a-z]+ )?(\d+\.\d+\.\d+\.\d+(?:/\d+)?) ", text)]
+    return [n for n in found if n.prefixlen >= 8]
+
+
+def peers(text):
+    """The other side of every open connection in /proc/net/tcp or tcp6, for IPv4."""
+    out = set()
+    for line in text.splitlines()[1:]:
+        remote, state = line.split()[2:4]
+        address = remote.split(":")[0]
+        if state == "01" and (len(address) == 8 or address[:24] == "0000000000000000FFFF0000"):
+            out.add(ipaddress.ip_network(".".join(str(b) for b in reversed(bytes.fromhex(address[-8:])))))
+    return out
+
+
+def in_use():
+    """Networks that a new one must not cover: Docker's, the routes of this machine, and whoever is connected to it.
+
+    Routes alone aren't enough. An operator who comes in through the default gateway isn't in them, and
+    a network over that address sends the answers to Docker: the machine looks dead from outside."""
+    refs = docker("network", "ls", "-q").split()
+    used = [ipaddress.ip_network(c["Subnet"]) for x in json.loads(docker("network", "inspect", *refs, check=False) or "[]")
+            for c in (x.get("IPAM") or {}).get("Config") or [] if c.get("Subnet")]
+    if sys.platform == "linux":  # elsewhere Docker's networks are inside its own virtual machine
+        used += routed(subprocess.run(["ip", "-4", "route", "show", "table", "all"], check=True, capture_output=True, text=True).stdout)
+        for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+            if os.path.exists(f):
+                used += peers(Path(f).read_text())
+    if client := os.getenv("SSH_CONNECTION", "").split():
+        used.append(ipaddress.ip_network(client[0].split("%")[0]))
+    return [n for n in used if n.version == 4]
+
+
+def subnets(used):
+    """Free /24s. Docker's own choice is a /16 or a /20, and it takes from 192.168.0.0/16 when 172.x is full."""
+    pool = ipaddress.ip_network(os.getenv("LAB_SUBNETS") or SUBNETS)
+    if not pool.is_private or pool.version != 4 or pool.prefixlen > 20:
+        raise Refused(f"LAB_SUBNETS={pool} must be a private IPv4 range of /20 or larger")
+    return (n for n in pool.subnets(new_prefix=24) if not any(n.overlaps(u) for u in used))
+
+
+def network(run_id, name):
+    for n in subnets(in_use()):
+        try:
+            return docker("network", "create", "--label", f"{LABEL}={run_id}", "--subnet", str(n), name)
+        except RuntimeError as e:
+            if "overlap" not in str(e).lower():  # another run was faster
+                raise
+    raise Refused("Every lab network range is in use on this machine. Name a free one, for example LAB_SUBNETS=10.77.0.0/16")
 
 
 def owned(run_id, kind):

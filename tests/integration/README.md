@@ -60,6 +60,7 @@ Toolbox is then built with the dashboards of those commits. Only commits are tes
 - Each run has an ID, its own Compose projects, networks, volumes, images and working folder in `.lab/`.
 - Products run from their own Compose files, with fixed names, ports and shared networks replaced. The lab refuses a service that wants the Docker socket, privileges, host namespaces, devices, or a folder outside the run.
 - Ports are chosen by Docker, on 127.0.0.1 only.
+- Networks are /24s from `10.213.0.0/16`, or from the range in `LAB_SUBNETS`. The lab skips what Docker, this machine's routes or an open connection already use. Docker's own choice can cover your network when many exist, and then the machine stops answering you.
 - A resource is removed only if it has the run's label and is in the run's own records.
 - Before and after a run, the lab compares all other containers, volumes and networks. A difference fails the run, also when somebody else made it.
 - Passwords are made for each run. Artifacts are masked, then searched for them.
