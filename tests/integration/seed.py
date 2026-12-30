@@ -236,7 +236,7 @@ def contract(now, products, known=None):
     add("vib", "vib-overview", "Images Scanned", value=len({f[1] for f in FINDINGS} | set(CLEAN)))
     add("vib", "vib-overview", "Scan Errors", value=0)
     add("tib", "tib-overview", "Your Known-exploited CVEs", value=len(mine & KEV.keys()))
-    add("tib", "tib-overview", "Total KEV Catalog", value=len(KEV) + 1)
+    add("tib", "tib-overview", "Total KEV Catalog", value=len(KEV))
     add("tib", "tib-overview", "EPSS Above 50%", value=sum(EPSS.get(c, 0) > 0.5 for c in mine))
     add("tib", "tib-overview", "Feed Status", values={"cisa-kev": 1, "epss": 1})
     # fakes.py's container breaks four of CIB's eight rules, and its image has a base that ended in 2022.
