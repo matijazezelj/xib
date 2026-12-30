@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-30
 
 - The catalogue has SIB 0.12.0, OIB 1.6.0, VIB 0.4.0, and CIB, IIB and PIB 0.2.0. The versions they replace are still known, so `iab` recognises installations that aren't updated yet.
 - SIB's *Sensor Health* dashboard is in the shared Grafana.
 - PIB's tile on the overview is called *Expiring soon*. Since PIB 0.2.0 the limit depends on how long a certificate lives.
 - The lab runs CIB, IIB and PIB too. It tests the dashboard upgrade from the last released Toolbox, also without `LAB_SOURCES`.
+- `docs/compatibility.md` lists the versions that were tested together, and what wasn't tested.
 
 ## 0.1.0 - 2026-12-30
 
