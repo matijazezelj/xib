@@ -41,6 +41,16 @@ A pass says something only about its own profile. `lab-doctor` refuses what isn'
 
 **`LAB_CLOCK`**: in a virtual machine inside another one, reading the clock can become a system call. Falco then records its own clock reads, uses a full core and loses events. The lab reports this as DEGRADED, so the run ends NOT READY. The option avoids it. It tells the guest to trust the processor's clock unchecked, so it is meant for these disposable machines and is never a recommendation for real ones.
 
+## On GitHub
+
+`.github/workflows/lab.yml` runs `smoke` for every pull request to `master`, also from forks, where GitHub may ask a maintainer to approve the run first. It takes two to three minutes. It uses the released products from the catalogue, GitHub's own runners, no secrets, and read-only permissions.
+
+There is no path filter, so no change can skip the lab by mistake.
+
+If the job is red, its log names the check that failed. The full report is in the run's artifact `lab-smoke`, kept for 14 days. A download from GitHub or an image registry that fails also makes it red: then the check `run` failed, or `lab-doctor` did.
+
+To run `smoke` or `integration` by hand: Actions, Integration lab, Run workflow. `integration` takes about 14 minutes there. It skips the upgrade from the released dashboards, because the checkout has no release tags. `full` and `distributed` don't run on GitHub.
+
 ## Step by step
 
 `make lab-up`, `lab-seed`, `lab-test`, `lab-report` and `lab-down` do the parts of `lab-run`. `lab-test` can be repeated. `make lab-clean` removes every run that is left, also after a crash.
