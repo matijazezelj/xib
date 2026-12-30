@@ -39,6 +39,7 @@ const (
 	Partial   = 4 // some changes were not made, or a check failed
 	Approval  = 5 // confirmation is missing
 	Stale     = 6 // Grafana or the configuration changed since the plan was made
+	Unproven  = 7 // nothing failed, but something could not be checked
 )
 
 type exit struct {
@@ -527,10 +528,14 @@ func (a *app) applyCmd() *cobra.Command {
 
 func (a *app) verifyCmd() *cobra.Command {
 	var all bool
+	var level, contract string
 	c := &cobra.Command{Use: "verify", Short: "Run every panel's query through Grafana and report which return data", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
-		_, d, g, err := a.connect()
+		c, d, g, err := a.connect()
 		if err != nil {
 			return err
+		}
+		if level != "" || contract != "" {
+			return a.assure(cmd.Context(), c, d, g, level, contract, all)
 		}
 		res, err := engine.Verify(cmd.Context(), g, d)
 		if err != nil {
@@ -562,7 +567,74 @@ func (a *app) verifyCmd() *cobra.Command {
 		return nil
 	}}
 	c.Flags().BoolVar(&all, "all", false, "also list the panels that return data")
+	c.Flags().StringVar(&level, "level", "", "check deeper: "+strings.Join(engine.Levels, ", "))
+	c.Flags().StringVar(&contract, "contract", "", "file with expected values, panels that may be empty, and standalone Grafanas")
 	return c
+}
+
+func (a *app) assure(ctx context.Context, c *config.Config, d *engine.Desired, g *grafana.Client, level, contract string, all bool) error {
+	if level == "" {
+		level = engine.Levels[len(engine.Levels)-1]
+	}
+	if !slices.Contains(engine.Levels, level) {
+		return fail(Invalid, "--level %s is not one of %s", level, strings.Join(engine.Levels, ", "))
+	}
+	k := &engine.Contract{}
+	if contract != "" {
+		raw, err := os.ReadFile(contract)
+		if err == nil {
+			k, err = engine.ParseContract(raw)
+		}
+		if err != nil {
+			return fail(Invalid, "%s: %w", contract, err)
+		}
+	}
+	r, err := engine.Assure(ctx, g, d, k, level, func(s engine.Standalone) (*grafana.Client, error) {
+		token, err := c.Secret(s.TokenFile)
+		if err != nil {
+			return nil, err
+		}
+		return grafana.NewClient(s.URL, token, c.Path(s.CAFile))
+	})
+	if err != nil {
+		return err
+	}
+	order := []string{engine.Pass, engine.Fail, engine.EmptyUnexpected, engine.Degraded, engine.Unknown, engine.Skipped, engine.EmptyExpected, engine.NotApplicable}
+	counts := func(m map[string]int) string {
+		var l []string
+		for _, k := range order {
+			if m[k] > 0 {
+				l = append(l, fmt.Sprintf("%d %s", m[k], k))
+			}
+		}
+		return strings.Join(l, ", ")
+	}
+	if err := a.print(r, func(w io.Writer) {
+		last := ""
+		for _, x := range r.Checks {
+			if x.Result == engine.Pass && !all {
+				continue
+			}
+			if h := x.Level + ": " + strings.TrimSuffix(x.Product+" / "+x.Dashboard, " / "); h != last {
+				last = h
+				fmt.Fprintln(w, h)
+			}
+			fmt.Fprintf(w, "  %s\t%s\t%s\n", x.Result, x.Panel, x.Detail)
+		}
+		for _, p := range config.Keys(r.Products) {
+			fmt.Fprintf(w, "%s\t%s\n", p, counts(r.Products[p]))
+		}
+		fmt.Fprintf(w, "%s\t%s\n", r.Result, counts(r.Totals))
+	}); err != nil {
+		return err
+	}
+	switch r.Result {
+	case engine.Fail:
+		return fail(Partial, "%d checks failed", r.Totals[engine.Fail]+r.Totals[engine.EmptyUnexpected])
+	case engine.Unknown:
+		return fail(Unproven, "nothing failed, but %d checks are not proven", r.Totals[engine.Unknown]+r.Totals[engine.Skipped]+r.Totals[engine.Degraded])
+	}
+	return nil
 }
 
 type statusRow struct {

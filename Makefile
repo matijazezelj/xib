@@ -1,4 +1,4 @@
-.PHONY: up up-safe down restart logs build clean setup setup-sso smoke update pull-submodules policy
+.PHONY: up up-safe down restart logs build clean setup setup-sso smoke update pull-submodules policy backup restore
 
 # --build so a `make update` that moves a submodule actually redeploys its
 # code. Without it Compose reuses the existing image and the stack silently
@@ -52,5 +52,31 @@ update:
 pull-submodules:
 	git submodule update --init --recursive
 
+# The shared Grafana and Toolbox's own records. Stops Grafana for the copy.
+# The products have their own "make backup".
+backup:
+	@scripts/backup.sh backup
+
+restore:
+	@scripts/backup.sh restore "$(BACKUP)"
+
 clean:
 	docker compose down -v
+
+# ---------- Integration lab, see tests/integration/README.md ----------
+PROFILE ?= smoke
+LAB = python3 tests/integration/lab.py
+.PHONY: lab-soak lab-doctor lab-up lab-seed lab-test lab-report lab-down lab-clean lab-run lab-self-test
+
+lab-doctor: ## Can this machine run PROFILE?
+	@$(LAB) doctor --profile $(PROFILE)
+lab-run: ## Start, seed, test, report and remove, in one go. KEEP_LAB=1 keeps it
+	@$(LAB) run --profile $(PROFILE)
+lab-up:
+	@$(LAB) up --profile $(PROFILE)
+lab-seed lab-test lab-report lab-down lab-clean:
+	@$(LAB) $(@:lab-%=%)
+lab-soak: ## Steady traffic for DURATION, 2h by default
+	@DURATION=$(or $(DURATION),2h) $(LAB) run --profile soak
+lab-self-test: ## The lab's own tests, without Docker
+	@python3 -m unittest discover -s tests/integration -p 'test_*.py'

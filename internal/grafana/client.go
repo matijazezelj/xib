@@ -279,12 +279,15 @@ func Classify(m string) string {
 	return "HEALTH"
 }
 
-// Query runs panel queries through Grafana and returns the rows per refId.
+// Query runs panel queries through Grafana and returns the answer per refId.
 func (c *Client) Query(ctx context.Context, from, to string, queries []any) (map[string]Result, error) {
 	var out struct {
 		Results map[string]struct {
 			Error  string `json:"error"`
 			Frames []struct {
+				Schema struct {
+					Fields []Field `json:"fields"`
+				} `json:"schema"`
 				Data struct {
 					Values [][]any `json:"values"`
 				} `json:"data"`
@@ -302,6 +305,10 @@ func (c *Client) Query(ctx context.Context, from, to string, queries []any) (map
 			if len(f.Data.Values) > 0 {
 				x.Rows += len(f.Data.Values[0])
 			}
+			for i := range min(len(f.Schema.Fields), len(f.Data.Values)) {
+				f.Schema.Fields[i].Values = f.Data.Values[i]
+			}
+			x.Frames = append(x.Frames, f.Schema.Fields)
 		}
 		res[id] = x
 	}
@@ -309,6 +316,15 @@ func (c *Client) Query(ctx context.Context, from, to string, queries []any) (map
 }
 
 type Result struct {
-	Rows  int
-	Error string
+	Rows   int
+	Error  string
+	Frames [][]Field
+}
+
+// Field is one column of an answer.
+type Field struct {
+	Name   string            `json:"name"`
+	Type   string            `json:"type"` // number, string, time, …
+	Labels map[string]string `json:"labels"`
+	Values []any             `json:"-"`
 }

@@ -1,0 +1,43 @@
+name: Integration lab
+
+# Started by hand: Actions -> Integration lab -> Run workflow. It is not a required check for pull
+# requests yet, because the lab correctly fails on SIB 0.11.0 and VIB 0.3.0, which the catalogue
+# still names. Once it names fixed versions, add "pull_request" for the smoke profile.
+# Only GitHub's own runners: a pull request must never run code on a private machine. The full profile
+# needs virtual machines and more memory than these have, see tests/integration/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Which profile
+        type: choice
+        options: [smoke, integration]
+        default: smoke
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make lab-self-test
+      - run: make lab-doctor
+      - run: make lab-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lab-${{ inputs.profile }}
+          path: artifacts/lab/
+          retention-days: 14

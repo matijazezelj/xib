@@ -21,6 +21,7 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go build ./cmd/iab
+      - run: make lab-self-test
 
   # Runs without submodules so dashboard/script faults are still reported when
   # a submodule checkout breaks.
