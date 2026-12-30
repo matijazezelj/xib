@@ -53,6 +53,9 @@ INTEGRATION = SMOKE | {
     "oib-grafana": Unit("oib", ["grafana/compose.yaml"]),
     "deps": Unit("deps", ["compose.yaml"], ["postgres", "deps", "metrics"], {"TIB_URL": "http://tib-collector:8080"},
                  aliases={"postgres": "deps-postgres", "metrics": "deps-metrics"}, join={"deps": "tib"}),
+    "cib": Unit("cib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "DOCKER_HOSTS": "lab-docker=tcp://lab-fakes:2375"}, without=(SOCKET,)),
+    "iib": Unit("iib", ["docker-compose.yml"], None, {"SYNC_ON_STARTUP": "false"}),
+    "pib": Unit("pib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "MONITOR_HOSTS": "pib-ca:9000,lab-nowhere:443"}),
     "oib-demo": Unit("oib", ["examples/demo-app/compose.yaml"], None, {"PYROSCOPE_ENABLED": "false"}),
 }
 UNITS = {"smoke": SMOKE, "integration": INTEGRATION, "soak": INTEGRATION, "full": INTEGRATION, "distributed": SMOKE}
@@ -60,15 +63,16 @@ ENDPOINTS = {"sib": {"loki": "http://sib-loki:3100", "prometheus": "http://sib-p
              "vib": {"metrics": "http://vib-victoriametrics:8428"}, "tib": {"metrics": "http://tib-victoriametrics:8428"},
              "oib": {"loki": "http://oib-loki:3100", "prometheus": "http://oib-prometheus:9090", "tempo": "http://oib-tempo:3200"},
              "deps": {"inventory": {"shared": "deps-postgres:5432", "user": "deps_report", "password_file": "deps-report", "sslmode": "disable"},
-                      "metrics": "http://deps-metrics:8428"}}
-OWN_GRAFANA = {"vib": ("vib", "vib-grafana"), "tib": ("tib", "tib-grafana"), "oib": ("oib-grafana", "grafana")}
+                      "metrics": "http://deps-metrics:8428"},
+             **{p: {"metrics": f"http://{p}-victoriametrics:8428"} for p in ("cib", "iib", "pib")}}
+OWN_GRAFANA = {"oib": ("oib-grafana", "grafana"), **{p: (p, f"{p}-grafana") for p in ("vib", "tib", "cib", "iib", "pib")}}
 # name: (unit, service, port in the container)
 URLS = {"grafana-shared": ("shared", "grafana", 3000), "loki": ("sib", "loki", 3100), "sib-prometheus": ("sib", "prometheus", 9090),
         "vib": ("vib", "vib-victoriametrics", 8428), "tib": ("tib", "tib-victoriametrics", 8428), "sidekick": ("sib-alerting", "sidekick", 2801),
         "shop": ("oib-demo", "demo-app", 5000), "oib-prometheus": ("oib-metrics", "prometheus", 9090), "tempo": ("oib-telemetry", "tempo", 3200),
-        "deps": ("deps", "deps", 8080)}
+        "deps": ("deps", "deps", 8080), "authentik": ("iib", "iib-server", 9000), **{p: (p, f"{p}-victoriametrics", 8428) for p in ("cib", "iib", "pib")}}
 READY = {"loki": "/ready", "vib": "/health", "tib": "/health", "sib-prometheus": "/-/ready", "sidekick": "/ping", "shop": "/health",
-         "oib-prometheus": "/-/ready", "tempo": "/ready", "deps": "/readyz"}
+         "oib-prometheus": "/-/ready", "tempo": "/ready", "deps": "/readyz", "cib": "/health", "iib": "/health", "pib": "/health"}
 
 
 def units(r):
@@ -289,6 +293,9 @@ def prepare(r):
         for name in ("admin", "reader"):
             r.s["secrets"]["deps-" + name] = (deps / f".secrets/{name}.token").read_text().strip()
         r.save()
+    if "pib" in units(r):  # step-ca reads it as another user, and the run's folder is closed to others
+        (src / "pib/ca/password.txt").write_text(r.secret("pib-ca"))
+        (src / "pib/ca/password.txt").chmod(0o644)
     if "oib-metrics" in units(r):
         (src / "oib/metrics/config/targets/examples.json").write_text('[{"targets": ["oib-demo-app:5000"]}]')
 
@@ -307,6 +314,8 @@ def up(r):
     networks = {}
     for name, u in units(r).items():
         env = {"GRAFANA_ADMIN_PASSWORD": r.secret("grafana-" + u.product), "POSTGRES_PASSWORD": r.secret("postgres"), "TIB_API_TOKEN": r.secret("tib-api")} | u.env
+        if u.product == "iib":
+            env |= {k: r.secret(k.lower().replace("_", "-")) for k in ("AUTHENTIK_SECRET_KEY", "AUTHENTIK_BOOTSTRAP_PASSWORD", "AUTHENTIK_BOOTSTRAP_TOKEN")}
         if u.product == "deps":
             env = dict(x.split("=", 1) for x in (r.dir / "src/deps/.env").read_text().splitlines() if "=" in x and x[0] != "#") | env
         c = dock.isolate(dock.resolve(r.dir / "src" / u.product, u.files, env), r.id, name, r.dir, u.services, empty=u.empty, without=u.without)
@@ -337,7 +346,7 @@ def up(r):
         shutil.copy(Path(__file__).parent / "fakes.py", r.dir / "fakes")
         data.falco(r.dir / "fakes", events=0, drops=0)
         services["fakes"] = small | {"command": ["python", "/fakes/fakes.py"], "volumes": [bind(r.dir / "fakes", "/fakes")],
-                                     "networks": {"vib": {"aliases": ["lab-fakes"]}, "sib-network": {"aliases": ["sib-falco"]}}}
+                                     "networks": {**{n: {"aliases": ["lab-fakes"]} for n in ("vib", "cib")}, "sib-network": {"aliases": ["sib-falco"]}}}
     write(r, "shared", {"name": f"{prefix}-shared", "volumes": {"grafana": {"name": f"{prefix}-shared-grafana", "labels": {dock.LABEL: r.id}}},
                         "networks": networks, "services": services})
     started = [*units(r), "shared"]
@@ -434,11 +443,31 @@ def seed(r):
             deps(r, f"sboms?project=lab-shop&release={release}", sbom)
         deps(r, "osv", data.advisories())
         deps(r, "refresh", {})
-    contract = data.contract(now, products(r.s["profile"]))
+    known = small_products(r) if "iib" in units(r) else {}
+    contract = data.contract(now, products(r.s["profile"]), known)
     contract["standalone"] = standalone(r)
     r.s["contract"] = contract
     r.s["workload"] = {"seed": data.SEED, "events": 1000, "findings": len(data.FINDINGS), "kev": len(data.KEV), "epss": len(data.EPSS)}
     r.save()
+
+
+def small_products(r):
+    """One scan each by CIB, IIB and PIB. IIB's counts are compared with what Authentik says itself."""
+    auth = "Bearer " + r.secret("authentik-bootstrap-token")
+    count = lambda path: http(f"{r.s['urls']['authentik']}/api/v3/{path}", auth=auth)["pagination"]["count"]
+    wait("Authentik", lambda: count("core/users/?page_size=1"), 420)
+
+    def settled():  # its first start still adds accounts and groups
+        now_ = [count(p) for p in ("core/users/?page_size=1", "core/groups/?page_size=1", "outposts/instances/?page_size=1")]
+        time.sleep(10)
+        return now_ == [count(p) for p in ("core/users/?page_size=1", "core/groups/?page_size=1", "outposts/instances/?page_size=1")] and now_
+    users, groups, _ = wait("Authentik's first setup", settled, 180)
+    r.event("Authentik is set up")
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(lambda x: compose(r, x[0], "exec", "-T", x[1], "python", x[2], "--once", timeout=600),
+                      (("cib", "cib-checker", "checker.py"), ("iib", "iib-monitor", "monitor.py"), ("pib", "pib-monitor", "monitor.py"))))
+    r.event("CIB, IIB and PIB have scanned")
+    return {"users": users, "groups": groups}
 
 
 def standalone(r):

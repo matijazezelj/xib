@@ -36,8 +36,8 @@ READY, NOT_READY, USAGE, INCOMPLETE = 0, 1, 2, 3
 PROFILES = {
     #               memory GB, disk GB, CPUs, KVM
     "smoke":        (3, 5, 2, False),
-    "integration":  (8, 20, 4, False),
-    "soak":         (8, 20, 4, False),
+    "integration":  (10, 25, 4, False),
+    "soak":         (10, 25, 4, False),
     "full":         (24, 60, 8, True),
     "distributed":  (16, 40, 6, True),
 }

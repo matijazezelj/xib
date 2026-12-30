@@ -190,6 +190,7 @@ EMPTY = [
     ("sib", "sib-fleet-overview", "smoke has no servers", ["Hosts with Metrics", "CPU Usage by Host", "Memory Usage by Host", "Disk Usage by Host", "Network Traffic by Host"]),
     ("sib", "sib-coding-agents", "smoke has no sensor that sees coding agents",
      ["Falco coding-agent hits", "Falco coding-agent hits by rule", "Falco coding-agent hits by session", "Falco coding-agent alerts"]),
+    ("sib", "sib-sensor-health", "no delivery failed, and the lab's Falco has no counter for rules", ["Alerts Falco raised", "Failed deliveries"]),
     ("sib", "sib-coding-agents", "no setup problem was made up", ["HIB setup problems"]),
     ("deps", "deps-changes", "no such change was made up", ["Relationships, suppliers, hashes and licences", "Different SBOMs for a release"]),
     ("deps", "deps-licenses", "no licence changed", ["Changed terms"]),
@@ -208,12 +209,18 @@ DEPS_TILES = {"deps-exposure": {"Vulnerabilities": 2, "Component identities": 2,
               "deps-inventory": {"Projects": 1, "Releases": 2}}
 
 
-def contract(now, products):
+# Only smoke and distributed: they have no Falco, not even a pretended one.
+NO_SENSOR = ["Share of events lost", "Dropped events per second", "Events per second", "Falco CPU", "Falco memory"]
+
+
+def contract(now, products, known=None):
     """What the panels must show, for iab verify."""
     severity = Counter(f[2] for f in FINDINGS)
     mine = {f[0] for f in FINDINGS}
     checks = []
     empty = [{"product": p, "dashboard": d, "panel": t, "reason": why} for p, d, why, panels in EMPTY if p in products for t in panels]
+    if "oib" not in products:
+        empty += [{"product": "sib", "dashboard": "sib-sensor-health", "panel": t, "reason": "this profile has no sensor"} for t in NO_SENSOR]
 
     def add(product, dashboard, panel, **want):
         if product in products:
@@ -229,6 +236,14 @@ def contract(now, products):
     add("tib", "tib-overview", "Total KEV Catalog", value=len(KEV))
     add("tib", "tib-overview", "EPSS Above 50%", value=sum(EPSS.get(c, 0) > 0.5 for c in mine))
     add("tib", "tib-overview", "Feed Status", values={"cisa-kev": 1, "epss": 1})
+    # fakes.py's container breaks four of CIB's eight rules, and its image has a base that ended in 2022.
+    for panel, n in (("Policy Violations", 4), ("EOL Base Images", 1), ("Images Checked", 1)):
+        add("cib", "cib-overview", panel, value=n)
+    # PIB watches its own CA, whose certificate is new, and a server that doesn't exist.
+    for panel, n in (("Total Monitored", 2), ("Unreachable", 1), ("Expired", 0), ("Expiring Critical", 0), ("Expiring Soon", 0)):
+        add("pib", "pib-overview", panel, value=n)
+    for panel, key in (("Total Users", "users"), ("Groups", "groups")):
+        add("iib", "iib-overview", panel, value=(known or {}).get(key, 0))
     # Fixed bounds: with a moving hour, events would leave the window during the run.
     end = int(now * 1000)
     for window, seconds in (("1h", 3600), ("24h", 86400)):
