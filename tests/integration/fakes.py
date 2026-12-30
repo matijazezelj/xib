@@ -1,6 +1,6 @@
 """Two stand-ins in one container: Falco's /metrics, and a Docker daemon that runs one image.
 
-The daemon answers only what VIB asks. It refuses to export the image, so that Trivy reads the same
+The daemon answers only what VIB and CIB ask. It refuses to export the image, so that Trivy reads the same
 digest from the registry, as VIB does for daemons that can't export.
 """
 
@@ -11,6 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).parent
+# Breaks four of CIB's rules: privileged, root, may gain privileges, writable. Its limits and namespaces are fine.
+HOST_CONFIG = {"Privileged": True, "SecurityOpt": None, "ReadonlyRootfs": False, "Memory": 64 << 20, "NanoCpus": 10**9, "NetworkMode": "bridge", "PidMode": ""}
 IMAGE = json.loads((HERE / "image.json").read_text())
 
 
@@ -45,7 +47,7 @@ class Docker(Base):
         if path == "/containers/json":
             return self.reply(200, [{"Id": "c" * 64, "Names": ["/lab"], "Image": IMAGE["RepoTags"][0], "ImageID": IMAGE["Id"], "State": "running", "Status": "Up"}])
         if path == f"/containers/{'c' * 64}/json":
-            return self.reply(200, {"Id": "c" * 64, "Name": "/lab", "Image": IMAGE["Id"], "Config": {"Image": IMAGE["RepoTags"][0]}, "State": {"Status": "running"}})
+            return self.reply(200, {"Id": "c" * 64, "Name": "/lab", "Image": IMAGE["Id"], "Config": {"Image": IMAGE["RepoTags"][0], "User": ""}, "HostConfig": HOST_CONFIG, "State": {"Status": "running"}})
         if path.startswith("/images/") and path.endswith("/json"):
             return self.reply(200, IMAGE)
         self.reply(501, {"message": "not in the lab"})

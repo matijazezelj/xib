@@ -8,8 +8,8 @@ product:
   capabilities: [certificate-monitoring]
 source:
   repository: https://github.com/matijazezelj/pib
-  version: 0.0.0-c5cc3fa
-  revision: c5cc3faeeb641bf314236d57eebe1e56074029bd
+  version: 0.2.0
+  revision: b6fca51e2a774d9ce20996caa8296f0298dc6508
 recognise:
   services: [pib-monitor, pib-victoriametrics]
 datasources:
@@ -22,18 +22,16 @@ datasources:
     port: 8428
 dashboards:
   - path: grafana/dashboards/pib-overview.json
-    sha256: e33c0b6b3b3f369eec1091858e1058597678a591e7eef41eea662e4941be579f
+    sha256: eac12415c49f026396d9ccba9b2907809d55044615de0cc7cb0d5b33b8489e22
 overview:
   last_seen:
     title: Last scan
     source: metrics
     expr: 'max(last_over_time(pib_last_scan_timestamp[7d]))'
   stats:
-    - title: Expiring in 30 days
+    - title: Expiring soon
       source: metrics
       expr: 'last_over_time(pib_certs_expiring_warning[8h])'
     - title: Expired
       source: metrics
       expr: 'last_over_time(pib_certs_expired[8h])'
-notes:
-  - PIB has no release yet, the catalogue pins a commit.

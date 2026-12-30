@@ -1,6 +1,6 @@
 # Integration lab: status
 
-Resume from here. Updated after each slice. Nothing on these branches has been pushed.
+Resume from here. Updated after each slice.
 
 | Slice | State |
 |---|---|
@@ -11,10 +11,10 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | 5. Deeper `iab verify`, shared Grafana, resources | Done. Three levels in `iab verify`. One shared Grafana instead of four saved 892 to 1,331 MiB of 2,193 to 2,739 in three runs. |
 | 6. HIB scenarios | Done. Healthy, not enough evidence, outage, recovery, guarded tools and privacy pass live, in integration and full. There is no offline test of HIB's answers. |
 | 7. Contracts between products | Done for the integrations that exist, see below. |
-| 8. Full fleet, distributed, upgrade, soak | Distributed READY (510 s). Full READY, 71 of 71 checks (2,750 s) with LAB_CLOCK=tsc, and 62 of 62 with LIVE_AI=1 before backup was added. Upgrade is part of integration and full. Soak: 30 minutes INCOMPLETE, because Tempo's memory couldn't be judged. 12 hours: running on 2026-12-30. |
+| 8. Full fleet, distributed, upgrade, soak | With published versions only, on 2026-12-30: distributed READY (11 passed), full READY (73 passed, 3,349 s), both with LAB_CLOCK=tsc. Soak, 12 hours: NOT READY. VIB's own scan replaced the made-up findings (lab mistake, fixed), two shop requests got no answer (cause unknown), and OIB's demo app grows by 24 MiB an hour. |
 | 10. Backup and restore | Done. SIB, TIB, OIB, DEPS, VIB and the shared Grafana in full. CIB, IIB and PIB with their own `make test-backup`. |
 | 11. SIB's fleet SSH | Done, SIB e5439db. Full uses SIB's own SSH settings, and unknown or wrong host keys must be refused. |
-| 9. CI, release readiness, docs, final report | Done, except that `lab.yml` is started by hand until the catalogue names fixed releases. |
+| 9. CI, release readiness, docs, final report | Done. `lab.yml` is still started by hand. The catalogue now names fixed releases, so smoke could run on pull requests. |
 
 ## Decisions
 
@@ -50,10 +50,11 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | OIB to HIB | HIB asks OIB's MCP server through its guard: LIVE_AI=1 |
 | SIB to HIB | Not in the lab. Tried by hand on real servers |
 | VIB to AIB | Doesn't exist, AIB answers 404 |
-| Toolbox to all | `iab verify` for SIB, VIB, TIB, OIB and DEPS. CIB, IIB and PIB are only in Toolbox's catalogue, they have no data in the lab |
+| Toolbox to all | `iab verify` for all eight products |
 
 ## For the owner to decide
 
+- OIB's demo app leaks memory, see slice 8. Not fixed.
 - HIB reports Claude Code's own skill sync as critical. Ignoring `skills/synced` would open a place to plant
   a skill unseen, so it is not changed.
 - SIB reports `sshd` and `systemd` reading the shadow file as critical, a result of #112.
@@ -64,10 +65,10 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 
 ## Not covered
 
-- Backup and restore of CIB, IIB and PIB, which the lab doesn't run. Each has its own `make test-backup`.
-- CIB, IIB, PIB, NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab. CIB, IIB and PIB were fixed and tested in their own repositories only.
+- Backup and restore of CIB, IIB and PIB in the lab. Each has its own `make test-backup`, which its CI runs.
+- NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab.
 - SIB's VictoriaLogs stack in the lab. Its Sensor Health queries are tested in SIB.
-- Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.
+- OIB, DEPS, CIB, IIB and PIB on servers of their own. Distributed has SIB, VIB and TIB.
 - mTLS between servers and SIB, and servers without Docker (native Falco and Alloy).
 - A missing product configuration as a fault. Toolbox's own tests cover invalid configurations.
-- The profiles on GitHub's runners. The workflow has never run, and neither has `make test-backup` in the products' CI.
+- The profiles on GitHub's runners. The workflow has never run.

@@ -1,0 +1,39 @@
+schema_version: 1
+product:
+  id: cib
+  name: Compliance in a Box
+  short: CIB
+  category: Compliance
+  description: Checks container policy, licences and end-of-life base images.
+  capabilities: [container-compliance]
+source:
+  repository: https://github.com/matijazezelj/cib
+  version: 0.0.0-6562df8
+  revision: 6562df809a41e975b527c2065f40143e604d28a5
+recognise:
+  services: [cib-checker, cib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: cib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: cib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/cib-overview.json
+    sha256: ef70fe4f6371fd9100274cc2029d6d0d3048e1dc3cde7f8725831bf2616d432c
+overview:
+  last_seen:
+    title: Last scan
+    source: metrics
+    expr: 'max(last_over_time(cib_last_scan_timestamp[7d]))'
+  stats:
+    - title: Policy violations
+      source: metrics
+      expr: 'last_over_time(cib_total_policy_violations[8h])'
+    - title: End-of-life images
+      source: metrics
+      expr: 'last_over_time(cib_eol_images_total[8h])'
+notes:
+  - CIB has no release yet, the catalogue pins a commit.

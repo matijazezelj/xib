@@ -116,14 +116,14 @@ def run(r, server, command, stdin=None, timeout=300):
     port = dock.port(stack.container(r, "fleet", server), 22)
     d = r.dir / "fleet"
     return subprocess.run(["ssh", "-T", "-F", "/dev/null", "-i", str(d / "key"), "-p", str(port), "-o", f"UserKnownHostsFile={d / 'known_hosts'}", "-o", f"HostKeyAlias={server}",
-                        "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "ops@127.0.0.1", command],
+                        "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=6", "ops@127.0.0.1", command],
                           input=stdin.encode() if isinstance(stdin, str) else stdin, capture_output=True, timeout=timeout)
 
 
 def booted(r, servers):
     marker = "test -f /ready && docker version >/dev/null" + (" && grep -q clocksource=tsc /proc/cmdline" if os.getenv("LAB_CLOCK") == "tsc" else "")
-    for s in servers:
-        stack.wait(f"{s} to start", lambda: ssh(r, s, marker + " && echo yes").strip() == "yes", 600)
+    for s in servers:  # with LAB_CLOCK they restart once, and a connection from just before that never answers
+        stack.wait(f"{s} to start", lambda: ssh(r, s, marker + " && echo yes", timeout=20).strip() == "yes", 600)
 
 
 def address(r, service, network):

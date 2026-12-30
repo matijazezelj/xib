@@ -33,7 +33,8 @@ class Unit:
         self.join = join or {}        # service: another product's network
 
 
-VIB = {"SCAN_ON_STARTUP": "false"}
+# A scan on VIB's own schedule would replace the made-up findings after six hours
+VIB = {"SCAN_ON_STARTUP": "false", "SCAN_INTERVAL_HOURS": "48"}
 SOCKET = "/var/run/docker.sock"
 SMOKE = {
     # The volume holds client certificates, which are only used with MTLS_ENABLED=true
@@ -53,6 +54,9 @@ INTEGRATION = SMOKE | {
     "oib-grafana": Unit("oib", ["grafana/compose.yaml"]),
     "deps": Unit("deps", ["compose.yaml"], ["postgres", "deps", "metrics"], {"TIB_URL": "http://tib-collector:8080"},
                  aliases={"postgres": "deps-postgres", "metrics": "deps-metrics"}, join={"deps": "tib"}),
+    "cib": Unit("cib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "DOCKER_HOSTS": "lab-docker=tcp://lab-fakes:2375"}, without=(SOCKET,)),
+    "iib": Unit("iib", ["docker-compose.yml"], None, {"SYNC_ON_STARTUP": "false", "SYNC_INTERVAL_MINUTES": "1440"}),
+    "pib": Unit("pib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "MONITOR_HOSTS": "pib-ca:9000,lab-nowhere:443"}),
     "oib-demo": Unit("oib", ["examples/demo-app/compose.yaml"], None, {"PYROSCOPE_ENABLED": "false"}),
 }
 UNITS = {"smoke": SMOKE, "integration": INTEGRATION, "soak": INTEGRATION, "full": INTEGRATION, "distributed": SMOKE}
@@ -60,15 +64,16 @@ ENDPOINTS = {"sib": {"loki": "http://sib-loki:3100", "prometheus": "http://sib-p
              "vib": {"metrics": "http://vib-victoriametrics:8428"}, "tib": {"metrics": "http://tib-victoriametrics:8428"},
              "oib": {"loki": "http://oib-loki:3100", "prometheus": "http://oib-prometheus:9090", "tempo": "http://oib-tempo:3200"},
              "deps": {"inventory": {"shared": "deps-postgres:5432", "user": "deps_report", "password_file": "deps-report", "sslmode": "disable"},
-                      "metrics": "http://deps-metrics:8428"}}
-OWN_GRAFANA = {"vib": ("vib", "vib-grafana"), "tib": ("tib", "tib-grafana"), "oib": ("oib-grafana", "grafana")}
+                      "metrics": "http://deps-metrics:8428"},
+             **{p: {"metrics": f"http://{p}-victoriametrics:8428"} for p in ("cib", "iib", "pib")}}
+OWN_GRAFANA = {"oib": ("oib-grafana", "grafana"), **{p: (p, f"{p}-grafana") for p in ("vib", "tib", "cib", "iib", "pib")}}
 # name: (unit, service, port in the container)
 URLS = {"grafana-shared": ("shared", "grafana", 3000), "loki": ("sib", "loki", 3100), "sib-prometheus": ("sib", "prometheus", 9090),
         "vib": ("vib", "vib-victoriametrics", 8428), "tib": ("tib", "tib-victoriametrics", 8428), "sidekick": ("sib-alerting", "sidekick", 2801),
         "shop": ("oib-demo", "demo-app", 5000), "oib-prometheus": ("oib-metrics", "prometheus", 9090), "tempo": ("oib-telemetry", "tempo", 3200),
-        "deps": ("deps", "deps", 8080)}
+        "deps": ("deps", "deps", 8080), "authentik": ("iib", "iib-server", 9000), **{p: (p, f"{p}-victoriametrics", 8428) for p in ("cib", "iib", "pib")}}
 READY = {"loki": "/ready", "vib": "/health", "tib": "/health", "sib-prometheus": "/-/ready", "sidekick": "/ping", "shop": "/health",
-         "oib-prometheus": "/-/ready", "tempo": "/ready", "deps": "/readyz"}
+         "oib-prometheus": "/-/ready", "tempo": "/ready", "deps": "/readyz", "cib": "/health", "iib": "/health", "pib": "/health"}
 
 
 def units(r):
@@ -142,10 +147,21 @@ def fetch(r, product):
     return target
 
 
-def build_iab(r, name="iab", released=False):
-    """Toolbox with a catalogue that has the dashboards of the commits under test, or of the releases."""
+def released_tag():
+    """The newest release that isn't the commit under test."""
+    tags = git(ROOT, "tag", "--sort=-v:refname", "--list", "v*", text=True).split()
+    here = git(ROOT, "tag", "--points-at", "HEAD", text=True).split()
+    return next((t for t in tags if t not in here), None)
+
+
+def build_iab(r, name="iab", released=None):
+    """Toolbox with a catalogue that has the dashboards of the versions under test. Or a released Toolbox, by its tag."""
     root = ROOT
-    if candidates() and not released:
+    if released:
+        root = r.dir / "build-released"
+        root.mkdir()
+        subprocess.run(["tar", "-xf", "-", "-C", str(root)], input=git(ROOT, "archive", "--format=tar", released, "go.mod", "go.sum", "cmd", "internal", "catalogue"), check=True)
+    elif candidates():
         root = r.dir / "build"
         root.mkdir()
         subprocess.run(["cp", "-R", *(str(ROOT / x) for x in ("go.mod", "go.sum", "cmd", "internal", "catalogue")), str(root)], check=True)
@@ -161,6 +177,8 @@ def build_iab(r, name="iab", released=False):
     b = subprocess.run(command, cwd=root, capture_output=True, text=True, env=os.environ | {"CGO_ENABLED": "0"})
     if b.returncode:
         raise RuntimeError("iab doesn't build: " + b.stderr[-800:])
+    if released:
+        return
     commit = git(ROOT, "rev-parse", "HEAD", text=True).strip()
     dirty = bool(git(ROOT, "status", "--porcelain", "--", "cmd", "internal", "catalogue", text=True).strip())
     r.s["versions"]["toolbox"] = {"commit": commit, "version": "candidate", "uncommitted_changes": dirty}
@@ -214,7 +232,7 @@ def wait(what, check, seconds=90):
         try:
             if x := check():
                 return x
-        except (OSError, RuntimeError, ValueError, KeyError) as e:
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             last = str(e)
         time.sleep(1)
     raise RuntimeError(f"{what} is not ready after {seconds} s: {last}")
@@ -276,6 +294,9 @@ def prepare(r):
         for name in ("admin", "reader"):
             r.s["secrets"]["deps-" + name] = (deps / f".secrets/{name}.token").read_text().strip()
         r.save()
+    if "pib" in units(r):  # step-ca reads it as another user, and the run's folder is closed to others
+        (src / "pib/ca/password.txt").write_text(r.secret("pib-ca"))
+        (src / "pib/ca/password.txt").chmod(0o644)
     if "oib-metrics" in units(r):
         (src / "oib/metrics/config/targets/examples.json").write_text('[{"targets": ["oib-demo-app:5000"]}]')
 
@@ -294,6 +315,8 @@ def up(r):
     networks = {}
     for name, u in units(r).items():
         env = {"GRAFANA_ADMIN_PASSWORD": r.secret("grafana-" + u.product), "POSTGRES_PASSWORD": r.secret("postgres"), "TIB_API_TOKEN": r.secret("tib-api")} | u.env
+        if u.product == "iib":
+            env |= {k: r.secret(k.lower().replace("_", "-")) for k in ("AUTHENTIK_SECRET_KEY", "AUTHENTIK_BOOTSTRAP_PASSWORD", "AUTHENTIK_BOOTSTRAP_TOKEN")}
         if u.product == "deps":
             env = dict(x.split("=", 1) for x in (r.dir / "src/deps/.env").read_text().splitlines() if "=" in x and x[0] != "#") | env
         c = dock.isolate(dock.resolve(r.dir / "src" / u.product, u.files, env), r.id, name, r.dir, u.services, empty=u.empty, without=u.without)
@@ -324,7 +347,7 @@ def up(r):
         shutil.copy(Path(__file__).parent / "fakes.py", r.dir / "fakes")
         data.falco(r.dir / "fakes", events=0, drops=0)
         services["fakes"] = small | {"command": ["python", "/fakes/fakes.py"], "volumes": [bind(r.dir / "fakes", "/fakes")],
-                                     "networks": {"vib": {"aliases": ["lab-fakes"]}, "sib-network": {"aliases": ["sib-falco"]}}}
+                                     "networks": {**{n: {"aliases": ["lab-fakes"]} for n in ("vib", "cib")}, "sib-network": {"aliases": ["sib-falco"]}}}
     write(r, "shared", {"name": f"{prefix}-shared", "volumes": {"grafana": {"name": f"{prefix}-shared-grafana", "labels": {dock.LABEL: r.id}}},
                         "networks": networks, "services": services})
     started = [*units(r), "shared"]
@@ -403,6 +426,11 @@ def deps(r, path, body=None):
     return http(f"{r.s['urls']['deps']}/api/v1/{path}", body, "Bearer " + r.s["secrets"]["deps-admin"])
 
 
+def scan_vib(r, findings, at):
+    """What VIB's scanner writes after a scan. Its dashboard looks back eight hours, so a long run repeats it."""
+    data.post(r.s["urls"]["vib"] + "/api/v1/import/prometheus", "\n".join(data.vib_lines(findings, data.CLEAN, at)).encode(), "text/plain")
+
+
 def seed(r):
     now = r.s["seeded"] = time.time()
     r.event(f"workload with seed {data.SEED}")
@@ -413,7 +441,7 @@ def seed(r):
     count = 'query=sum(count_over_time({source="syscall"}[25h]))'.replace(" ", "")
     wait("all events in Loki", lambda: http(r.s["urls"]["loki"] + "/loki/api/v1/query?" + urllib.parse.quote(count, safe="="))["data"]["result"][0]["value"][1] == str(len(data.events())), 60)
     for age in (2 * 86400, 86400, 0):  # older scans found less, so a tile that shows an old value is wrong
-        data.post(r.s["urls"]["vib"] + "/api/v1/import/prometheus", "\n".join(data.vib_lines(data.FINDINGS if age == 0 else data.FINDINGS[:5], data.CLEAN, now - age)).encode(), "text/plain")
+        scan_vib(r, data.FINDINGS if age == 0 else data.FINDINGS[:5], now - age)
     wait("VIB's scan", lambda: http(r.s["urls"]["vib"] + "/api/v1/query?nocache=1&query=last_over_time(vib_images_scanned_total[8h])")["data"]["result"])
     sync_tib(r)
     if "deps" in units(r):
@@ -421,11 +449,34 @@ def seed(r):
             deps(r, f"sboms?project=lab-shop&release={release}", sbom)
         deps(r, "osv", data.advisories())
         deps(r, "refresh", {})
-    contract = data.contract(now, products(r.s["profile"]))
+    known = small_products(r) if "iib" in units(r) else {}
+    contract = data.contract(now, products(r.s["profile"]), known)
     contract["standalone"] = standalone(r)
     r.s["contract"] = contract
     r.s["workload"] = {"seed": data.SEED, "events": 1000, "findings": len(data.FINDINGS), "kev": len(data.KEV), "epss": len(data.EPSS)}
     r.save()
+
+
+def small_products(r):
+    """One scan each by CIB, IIB and PIB. IIB's counts are compared with what Authentik says itself."""
+    auth = "Bearer " + r.secret("authentik-bootstrap-token")
+    count = lambda path: http(f"{r.s['urls']['authentik']}/api/v3/core/{path}/?page_size=1", auth=auth)["pagination"]["count"]
+    counts = lambda: {"users": count("users"), "groups": count("groups")}
+    scan = lambda p, service, script: compose(r, p, "exec", "-T", service, "python", script, "--once", timeout=600)
+    wait("Authentik", counts, 420)
+    r.event("Authentik answers")
+
+    def synced():  # Authentik adds accounts and groups for minutes after its first start
+        before = counts()
+        scan("iib", "iib-monitor", "monitor.py")
+        return before == counts() and before
+    with ThreadPoolExecutor(3) as pool:
+        jobs = [pool.submit(scan, "cib", "cib-checker", "checker.py"), pool.submit(scan, "pib", "pib-monitor", "monitor.py")]
+        known = wait("the same accounts before and after IIB's sync", synced, 180)
+        for j in jobs:
+            j.result()
+    r.event("CIB, IIB and PIB have scanned")
+    return known
 
 
 def standalone(r):

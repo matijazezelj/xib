@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -214,6 +215,13 @@ broadcast 198.51.100.255 dev eth0 table local
         for pool in ("8.8.0.0/16", "10.1.2.0/24"):
             with self.assertRaises(dock.Refused):
                 self.free([], pool)
+
+
+class TestWait(unittest.TestCase):
+    def test_a_connection_that_hangs_is_tried_again(self):
+        check = mock.Mock(side_effect=[subprocess.TimeoutExpired("ssh", 20), "yes"])
+        with mock.patch.object(stack.time, "sleep"):
+            self.assertEqual(stack.wait("the server", check, 5), "yes")
 
 
 class TestShim(unittest.TestCase):

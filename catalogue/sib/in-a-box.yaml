@@ -8,8 +8,8 @@ product:
   capabilities: [runtime-threat-detection, log-aggregation]
 source:
   repository: https://github.com/matijazezelj/sib
-  version: 0.11.0
-  revision: cae217d7e042403b0a8578a94d626b0779a4efcf
+  version: 0.12.0
+  revision: 53d7f9fb1f81238dcf72e5445b2cb92e1728c933
 recognise:
   services: [sib-loki, sib-prometheus]
 datasources:
@@ -32,13 +32,15 @@ dashboards:
   - path: grafana/provisioning/dashboards/loki/coding-agents.json
     sha256: 23cc440a3811800bdbf673cc9a571fd7c3b2669004693bcb3a307f37c4ca7341
   - path: grafana/provisioning/dashboards/loki/fleet-overview.json
-    sha256: 93fcdf72e2c22a9f7cdc8dcedcf6420e5712093369a59c84e1f7d2d4e46b1495
+    sha256: e6ebdd32db9ac6d67dee11ef48d22ade5084987f24f609384e4284e076c6814d
   - path: grafana/provisioning/dashboards/loki/mitre-attack.json
-    sha256: 1f2a277d05104cccb847e821e2308df6d47c578ee530ea0ab727669002986747
+    sha256: 19e106f7f3d9c9cb197c4d505dc05cfe89c8ee0d542d903b89f68574ec69644a
   - path: grafana/provisioning/dashboards/loki/risk-scores.json
-    sha256: bc11a0cedf2e47b95d99b0d6ea66f25374eb822ee3efbe922d6805ef8765108e
+    sha256: ad594a8e245e1c01595086d7424b08071f49b7b6e1d7a340830c32a4f5dd3a5e
   - path: grafana/provisioning/dashboards/loki/security-overview.json
-    sha256: 02ec241a947347e7a38e300eba7cbffcd89676e877dfc4967f53742e64f0a392
+    sha256: 7ecdd4040abcc7afd9a80dffd03f96f5958317a1b40b808c04774b5755c4f932
+  - path: grafana/provisioning/dashboards/loki/sensor-health.json
+    sha256: 893e7b4090bdd70bc5ede424368411960f5ecfec36052df2d0cc89833bb6c4a4
   - path: grafana/provisioning/dashboards/templates/events-explorer-loki.json
     sha256: 4784d40261fd941d6febb979e5539ef454ef5aa02444c697935c163b528d0388
 notes:

@@ -1,0 +1,39 @@
+schema_version: 1
+product:
+  id: iib
+  name: Identity in a Box
+  short: IIB
+  category: Identity and Certificates
+  description: Authentik identity provider with login metrics.
+  capabilities: [identity-monitoring]
+source:
+  repository: https://github.com/matijazezelj/iib
+  version: 0.0.0-7f15332
+  revision: 7f15332d0bdefb3f4d9308ca49e0f91afc397bfe
+recognise:
+  services: [iib-monitor, iib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: iib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: iib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/iib-overview.json
+    sha256: bffe30ad0877a0189b21e2a8708e46380c8aab1214efbba46001efc8ced4615b
+overview:
+  last_seen:
+    title: Last sync
+    source: metrics
+    expr: 'max(last_over_time(iib_last_sync_timestamp[7d]))'
+  stats:
+    - title: Active users
+      source: metrics
+      expr: 'last_over_time(iib_users_active[8h])'
+    - title: Login failures (24h)
+      source: metrics
+      expr: 'last_over_time(iib_login_failures_total[8h])'
+notes:
+  - IIB has no release yet, the catalogue pins a commit.

@@ -8,8 +8,8 @@ product:
   capabilities: [vulnerability-scanning, sbom-generation]
 source:
   repository: https://github.com/matijazezelj/vib
-  version: 0.3.0
-  revision: 4347813dd10ee9304a55458db6c5b02dd48090f0
+  version: 0.4.0
+  revision: 1f2277ab1de29d5efc915b99d792beab4732e2ed
 recognise:
   services: [vib-scanner, vib-victoriametrics]
 datasources:
@@ -22,7 +22,7 @@ datasources:
     port: 8428
 dashboards:
   - path: grafana/dashboards/vib-overview.json
-    sha256: 2453da08133b6513bb1a90648485a31453c7dbd3f166b71eacbcb47da0fa25e0
+    sha256: 19025096b4422d6bdca0264f7494f92144cbaceb39e0975d357be716a2f0d0d8
 overview:
   last_seen:
     title: Last scan

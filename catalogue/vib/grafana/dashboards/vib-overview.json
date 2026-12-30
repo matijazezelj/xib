@@ -28,7 +28,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"CRITICAL\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"CRITICAL\"}[8h]))",
           "legendFormat": "Critical",
           "refId": "A"
         }
@@ -53,7 +53,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"HIGH\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"HIGH\"}[8h]))",
           "legendFormat": "High",
           "refId": "A"
         }
@@ -78,7 +78,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"MEDIUM\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"MEDIUM\"}[8h]))",
           "legendFormat": "Medium",
           "refId": "A"
         }
@@ -103,7 +103,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "last_over_time(vib_images_scanned_total[8h])",
+          "instant": true, "range": false, "expr": "last_over_time(vib_images_scanned_total[8h])",
           "legendFormat": "Images",
           "refId": "A"
         }
@@ -129,7 +129,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_scan_errors_total[8h])) or vector(0)",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_scan_errors_total[8h])) or vector(0)",
           "legendFormat": "Errors",
           "refId": "A"
         }
@@ -154,7 +154,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "last_over_time(vib_last_scan_timestamp[7d]) * 1000",
+          "instant": true, "range": false, "expr": "last_over_time(vib_last_scan_timestamp[7d]) * 1000",
           "legendFormat": "Last Scan",
           "refId": "A"
         }
@@ -233,25 +233,25 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"CRITICAL\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"CRITICAL\"}[8h]))",
           "legendFormat": "CRITICAL",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"HIGH\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"HIGH\"}[8h]))",
           "legendFormat": "HIGH",
           "refId": "B"
         },
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"MEDIUM\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"MEDIUM\"}[8h]))",
           "legendFormat": "MEDIUM",
           "refId": "C"
         },
         {
           "datasource": { "type": "prometheus", "uid": "vib-vm" },
-          "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"LOW\"}[8h]))",
+          "instant": true, "range": false, "expr": "sum(last_over_time(vib_vulnerabilities_total{severity=\"LOW\"}[8h]))",
           "legendFormat": "LOW",
           "refId": "D"
         }

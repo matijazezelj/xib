@@ -8,8 +8,8 @@ product:
   capabilities: [container-compliance]
 source:
   repository: https://github.com/matijazezelj/cib
-  version: 0.0.0-6562df8
-  revision: 6562df809a41e975b527c2065f40143e604d28a5
+  version: 0.2.0
+  revision: b0a3f9067b13e772604f6e50b0ed210df1a5a84c
 recognise:
   services: [cib-checker, cib-victoriametrics]
 datasources:
@@ -22,7 +22,7 @@ datasources:
     port: 8428
 dashboards:
   - path: grafana/dashboards/cib-overview.json
-    sha256: ef70fe4f6371fd9100274cc2029d6d0d3048e1dc3cde7f8725831bf2616d432c
+    sha256: 246b97f70a48c1a49c0c88f955bde6647c8b158c963d401f86753582eb2a27ea
 overview:
   last_seen:
     title: Last scan
@@ -35,5 +35,3 @@ overview:
     - title: End-of-life images
       source: metrics
       expr: 'last_over_time(cib_eol_images_total[8h])'
-notes:
-  - CIB has no release yet, the catalogue pins a commit.

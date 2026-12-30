@@ -19,7 +19,7 @@
       "options": {
         "reduceOptions": { "calcs": ["lastNotNull"] },
         "colorMode": "background",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "center",
         "textMode": "auto"
       },
@@ -39,7 +39,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "cib-vm" },
-        "expr": "last_over_time(cib_total_policy_violations[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(cib_total_policy_violations[8h])",
         "legendFormat": "Violations",
         "refId": "A"
       }]
@@ -72,7 +72,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "cib-vm" },
-        "expr": "last_over_time(cib_eol_images_total[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(cib_eol_images_total[8h])",
         "legendFormat": "EOL Images",
         "refId": "A"
       }]
@@ -105,7 +105,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "cib-vm" },
-        "expr": "sum(last_over_time(cib_license_violations_total[8h])) or vector(0)",
+        "instant": true, "range": false, "expr": "sum(last_over_time(cib_license_violations_total[8h])) or vector(0)",
         "legendFormat": "License Violations",
         "refId": "A"
       }]
@@ -131,7 +131,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "cib-vm" },
-        "expr": "last_over_time(cib_images_checked_total[8h])",
+        "instant": true, "range": false, "expr": "last_over_time(cib_images_checked_total[8h])",
         "legendFormat": "Images",
         "refId": "A"
       }]
@@ -158,7 +158,7 @@
       },
       "targets": [{
         "datasource": { "type": "prometheus", "uid": "cib-vm" },
-        "expr": "cib_last_scan_timestamp",
+        "instant": true, "range": false, "expr": "last_over_time(cib_last_scan_timestamp[7d])",
         "legendFormat": "Last Scan",
         "refId": "A"
       }]

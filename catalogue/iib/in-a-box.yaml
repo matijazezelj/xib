@@ -8,8 +8,8 @@ product:
   capabilities: [identity-monitoring]
 source:
   repository: https://github.com/matijazezelj/iib
-  version: 0.0.0-7f15332
-  revision: 7f15332d0bdefb3f4d9308ca49e0f91afc397bfe
+  version: 0.2.0
+  revision: af9fd48f1f5a3efef3e05a59c597cd3a48db5781
 recognise:
   services: [iib-monitor, iib-victoriametrics]
 datasources:
@@ -22,7 +22,7 @@ datasources:
     port: 8428
 dashboards:
   - path: grafana/dashboards/iib-overview.json
-    sha256: bffe30ad0877a0189b21e2a8708e46380c8aab1214efbba46001efc8ced4615b
+    sha256: 761d6ba2ca4f6dab26a38858b50f6a3cca16d3ca6ed80faee105a5e7ef2712aa
 overview:
   last_seen:
     title: Last sync
@@ -35,5 +35,3 @@ overview:
     - title: Login failures (24h)
       source: metrics
       expr: 'last_over_time(iib_login_failures_total[8h])'
-notes:
-  - IIB has no release yet, the catalogue pins a commit.

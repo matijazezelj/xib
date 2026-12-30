@@ -36,8 +36,8 @@ READY, NOT_READY, USAGE, INCOMPLETE = 0, 1, 2, 3
 PROFILES = {
     #               memory GB, disk GB, CPUs, KVM
     "smoke":        (3, 5, 2, False),
-    "integration":  (8, 20, 4, False),
-    "soak":         (8, 20, 4, False),
+    "integration":  (10, 25, 4, False),
+    "soak":         (10, 25, 4, False),
     "full":         (24, 60, 8, True),
     "distributed":  (16, 40, 6, True),
 }
@@ -233,7 +233,7 @@ def down(r):
                 "; ".join(other[:10] + [f"{c} crashed and was restarted by Docker" for c in crashed]))
     r.s["phase"] = "removed"
     r.save()
-    for d in ("src", "build", "iab", "feeds", "fakes", "compose", "hib", "hib-work", "fleet", "pictures", "shim"):
+    for d in ("src", "build", "build-released", "iab", "feeds", "fakes", "compose", "hib", "hib-work", "fleet", "pictures", "shim"):
         shutil.rmtree(r.dir / d, ignore_errors=True)
 
 

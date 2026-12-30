@@ -147,14 +147,19 @@ def removal(r):
     k["checks"] = [c for c in k["checks"] if c["product"] != "vib"]
     k["empty"] = [c for c in k["empty"] if c["product"] != "vib"]
     k["standalone"].pop("vib")
-    others = lambda a: sorted((c["product"], c.get("dashboard", ""), c.get("panel", ""), c["result"]) for c in a["checks"]
+    # A graph that the contract allows to be empty may have its first point by now, so both count as fine.
+    others = lambda a: sorted((c["product"], c.get("dashboard", ""), c.get("panel", ""), "fine" if c["result"] in FINE else c["result"]) for c in a["checks"]
                               if c["product"] in ("sib", "tib") and c["level"] != "parity")
-    same = others(verify(r, k)[1]) == others(r.s["verified"])
-    r.check("removing a product leaves the others alone", "PASS" if code == 0 and same else "FAIL", message[-300:] if code else "" if same else "the other products' results changed")
+    before = set(others(r.s["verified"]))
+
+    def differs(answer):
+        return "; ".join(" / ".join(x) for x in sorted(set(others(answer)) - before)[:5]) or ("panels are missing" if set(others(answer)) != before else "")
+    changed = differs(verify(r, k)[1])
+    r.check("removing a product leaves the others alone", "FAIL" if code or changed else "PASS", message[-300:] if code else changed)
     stack.config(r)
     code, _, message = stack.iab(r, "apply", "--yes")
-    back = others(verify(r)[1]) == others(r.s["verified"])
-    r.check("adding it again works", "PASS" if code == 0 and back else "FAIL", message[-300:] if code else "")
+    changed = differs(verify(r)[1])
+    r.check("adding it again works", "FAIL" if code or changed else "PASS", message[-300:] if code else changed)
     url, auth = r.s["urls"]["grafana-shared"], "Bearer " + r.s["secrets"]["token-shared"]
     now = stack.http(f"{url}/api/dashboards/uid/somebody-elses", auth=auth)
     r.check("somebody else's dashboard is untouched", "PASS" if now == r.s["foreign"] else "FAIL")
@@ -236,8 +241,9 @@ def requests(r, seconds, name):
                 code = x.status
         except urllib.error.HTTPError as e:
             code = e.code
-        except OSError:
+        except OSError as e:
             code = 0
+            r.event(f"{method} {path} got no answer after {time.time() - t:.1f} s: {e}")
         out.append((method + " " + path, code, time.time() - t))
         time.sleep(0.05)
     r.s.setdefault("traffic", {})[name] = {"requests": len(out), "codes": dict(Counter(f"{p} {c}" for p, c, _ in out)),
@@ -365,6 +371,20 @@ def sensors(r):
     state = lambda: next(iter(query(r, "sib-prometheus", expression).values()), None)
     folder, counters = r.dir / "fakes", {"events": 0, "drops": 0}
 
+    def shown(name, tile):
+        """The same answer through Toolbox's copy of the dashboard. The counters go on, or the sensor would seem idle."""
+        k = {"schema_version": 1, "checks": [{"product": "sib", "dashboard": "sib-sensor-health", "panel": tile, "value": 1}]}
+
+        def step():
+            counters["events"] += 1000
+            data.falco(folder, **counters)
+            return not bad(verify(r, k)[1], "correctness")
+        try:
+            stack.wait(name, step, 60)
+            return True
+        except RuntimeError:
+            return False
+
     def run(name, want, drops, seconds):
         def step():
             counters["events"] += 1000
@@ -379,6 +399,8 @@ def sensors(r):
         except RuntimeError:
             r.check(name, "FAIL", f"the state is {state()}, expected {want}", time.time() - t)
     run(names[0], 2, 0, 90)
+    copy_ = "sib: the shared Sensor Health shows a healthy sensor"
+    r.check(copy_, "PASS" if shown(copy_, "Healthy") else "FAIL")
     r.event("fault: the sensor loses 10% of its events")
     run(names[1], 1, 100, 120)
     r.event("fault: the sensor is silent")
@@ -471,11 +493,13 @@ def interrupted(r):
 
 
 def upgrade(r):
-    """The released Toolbox installs the released dashboards. The one under test must bring them up to date."""
+    """The released Toolbox installs its dashboards. The one under test must bring them up to date."""
     name = "an upgrade from the released dashboards gives the right numbers"
-    if not stack.candidates():
-        return r.check(name, "SKIPPED", "nothing to upgrade to: LAB_SOURCES names no commit", required=False)
-    stack.build_iab(r, "iab-released", released=True)
+    tag = stack.released_tag()
+    if not tag:
+        return r.check(name, "SKIPPED", "this clone has no tag of a released Toolbox, get them with: git fetch --tags", required=False)
+    stack.build_iab(r, "iab-released", released=tag)
+    r.s["versions"]["toolbox, upgraded from"] = {"commit": stack.git(stack.ROOT, "rev-parse", tag + "^{commit}", text=True).strip(), "version": tag[1:]}
     stack.iab(r, "apply", "--yes", "--remove")
     stack.config(r, ["tib"])
     stack.iab(r, "apply", "--yes", "--remove")
@@ -531,6 +555,7 @@ def soak(r):
             stack.http(r.s["urls"]["sidekick"] + "/", data.falco_event(sent))
             sent += 1
         if rounds % 5 == 0:
+            stack.scan_vib(r, data.FINDINGS, time.time())
             measure(r, f"soak, minute {(seconds - (end - time.time())) / 60:.0f}")
             wrong_numbers.update(p for p in bad(verify(r, k)[1], "correctness"))
         rounds += 1
@@ -601,7 +626,7 @@ REQUIRED = {"smoke": ["apply", "a second apply has nothing to do", "detects a st
 REQUIRED["integration"] = REQUIRED["smoke"] + (ai.NAMES if os.getenv("LIVE_AI") == "1" else []) + [
     "shop: every request gets its expected answer", "shop: orders in Prometheus match those sent", "shop: orders are traced", "oib: status tiles are right",
     "redis outage: orders still succeed", "redis outage: orders get slower", "redis outage: visible in Prometheus", "redis outage: recovers",
-    "sib: every alert reaches Loki once", "sib: a healthy sensor is healthy", "sib: a sensor that loses events is degraded", "sib: a silent sensor is unavailable",
+    "sib: every alert reaches Loki once", "sib: a healthy sensor is healthy", "sib: a sensor that loses events is degraded", "sib: a silent sensor is unavailable", "sib: the shared Sensor Health shows a healthy sensor",
     "VIB's SBOM leads DEPS to a known-exploited CVE from TIB", "vib: a real scan reaches the dashboard", "the made-up scan has the shape of a real one",
     *(f"survives a restart: {x}" for x in ("shared/grafana", "sib/loki", "vib/vib-victoriametrics", "tib/tib-victoriametrics", "oib-metrics/prometheus")),
     "the shared Grafana works without the products' own",
