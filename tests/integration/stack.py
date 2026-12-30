@@ -33,7 +33,8 @@ class Unit:
         self.join = join or {}        # service: another product's network
 
 
-VIB = {"SCAN_ON_STARTUP": "false"}
+# A scan on VIB's own schedule would replace the made-up findings after six hours
+VIB = {"SCAN_ON_STARTUP": "false", "SCAN_INTERVAL_HOURS": "48"}
 SOCKET = "/var/run/docker.sock"
 SMOKE = {
     # The volume holds client certificates, which are only used with MTLS_ENABLED=true
@@ -425,6 +426,11 @@ def deps(r, path, body=None):
     return http(f"{r.s['urls']['deps']}/api/v1/{path}", body, "Bearer " + r.s["secrets"]["deps-admin"])
 
 
+def scan_vib(r, findings, at):
+    """What VIB's scanner writes after a scan. Its dashboard looks back eight hours, so a long run repeats it."""
+    data.post(r.s["urls"]["vib"] + "/api/v1/import/prometheus", "\n".join(data.vib_lines(findings, data.CLEAN, at)).encode(), "text/plain")
+
+
 def seed(r):
     now = r.s["seeded"] = time.time()
     r.event(f"workload with seed {data.SEED}")
@@ -435,7 +441,7 @@ def seed(r):
     count = 'query=sum(count_over_time({source="syscall"}[25h]))'.replace(" ", "")
     wait("all events in Loki", lambda: http(r.s["urls"]["loki"] + "/loki/api/v1/query?" + urllib.parse.quote(count, safe="="))["data"]["result"][0]["value"][1] == str(len(data.events())), 60)
     for age in (2 * 86400, 86400, 0):  # older scans found less, so a tile that shows an old value is wrong
-        data.post(r.s["urls"]["vib"] + "/api/v1/import/prometheus", "\n".join(data.vib_lines(data.FINDINGS if age == 0 else data.FINDINGS[:5], data.CLEAN, now - age)).encode(), "text/plain")
+        scan_vib(r, data.FINDINGS if age == 0 else data.FINDINGS[:5], now - age)
     wait("VIB's scan", lambda: http(r.s["urls"]["vib"] + "/api/v1/query?nocache=1&query=last_over_time(vib_images_scanned_total[8h])")["data"]["result"])
     sync_tib(r)
     if "deps" in units(r):

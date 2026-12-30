@@ -241,8 +241,9 @@ def requests(r, seconds, name):
                 code = x.status
         except urllib.error.HTTPError as e:
             code = e.code
-        except OSError:
+        except OSError as e:
             code = 0
+            r.event(f"{method} {path} got no answer after {time.time() - t:.1f} s: {e}")
         out.append((method + " " + path, code, time.time() - t))
         time.sleep(0.05)
     r.s.setdefault("traffic", {})[name] = {"requests": len(out), "codes": dict(Counter(f"{p} {c}" for p, c, _ in out)),
@@ -554,6 +555,7 @@ def soak(r):
             stack.http(r.s["urls"]["sidekick"] + "/", data.falco_event(sent))
             sent += 1
         if rounds % 5 == 0:
+            stack.scan_vib(r, data.FINDINGS, time.time())
             measure(r, f"soak, minute {(seconds - (end - time.time())) / 60:.0f}")
             wrong_numbers.update(p for p in bad(verify(r, k)[1], "correctness"))
         rounds += 1
