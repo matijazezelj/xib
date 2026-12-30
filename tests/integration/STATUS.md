@@ -1,6 +1,6 @@
 # Integration lab: status
 
-Resume from here. Updated after each slice. Nothing on these branches has been pushed.
+Resume from here. Updated after each slice.
 
 | Slice | State |
 |---|---|
@@ -50,7 +50,7 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | OIB to HIB | HIB asks OIB's MCP server through its guard: LIVE_AI=1 |
 | SIB to HIB | Not in the lab. Tried by hand on real servers |
 | VIB to AIB | Doesn't exist, AIB answers 404 |
-| Toolbox to all | `iab verify` for SIB, VIB, TIB, OIB and DEPS. CIB, IIB and PIB are only in Toolbox's catalogue, they have no data in the lab |
+| Toolbox to all | `iab verify` for all eight products |
 
 ## For the owner to decide
 
@@ -64,10 +64,10 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 
 ## Not covered
 
-- Backup and restore of CIB, IIB and PIB, which the lab doesn't run. Each has its own `make test-backup`.
-- CIB, IIB, PIB, NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab. CIB, IIB and PIB were fixed and tested in their own repositories only.
+- Backup and restore of CIB, IIB and PIB in the lab. Each has its own `make test-backup`, which its CI runs.
+- NIB, DIB, CAIB, AIB and SIB for Kubernetes have no running copy in the lab.
 - SIB's VictoriaLogs stack in the lab. Its Sensor Health queries are tested in SIB.
-- Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.
+- OIB, DEPS, CIB, IIB and PIB on servers of their own. Distributed has SIB, VIB and TIB.
 - mTLS between servers and SIB, and servers without Docker (native Falco and Alloy).
 - A missing product configuration as a fault. Toolbox's own tests cover invalid configurations.
-- The profiles on GitHub's runners. The workflow has never run, and neither has `make test-backup` in the products' CI.
+- The profiles on GitHub's runners. The workflow has never run.

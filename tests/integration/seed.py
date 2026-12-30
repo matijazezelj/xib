@@ -186,6 +186,8 @@ EMPTY = [
     ("tib", "tib-overview", "no file was imported", ["Oldest Import"]),
     ("tib", "tib-overview", "TIB started a moment ago, and one step of this graph is up to half an hour",
      ["Known-exploited CVEs Over Time", "CVEs With EPSS Above 50% Over Time"]),
+    ("cib", "cib-overview", "there was one scan, and one step of this graph is up to half an hour", ["Compliance Trend"]),
+    ("pib", "pib-overview", "there was one scan, and one step of this graph is up to two hours", ["Time Remaining Over Time"]),
     ("tib", "tib-feeds", "needs scores from two different days", ["Biggest EPSS Rises, Last 7 Days"]),
     ("sib", "sib-fleet-overview", "smoke has no servers", ["Hosts with Metrics", "CPU Usage by Host", "Memory Usage by Host", "Disk Usage by Host", "Network Traffic by Host"]),
     ("sib", "sib-coding-agents", "smoke has no sensor that sees coding agents",
@@ -239,8 +241,8 @@ def contract(now, products, known=None):
     # fakes.py's container breaks four of CIB's eight rules, and its image has a base that ended in 2022.
     for panel, n in (("Policy Violations", 4), ("EOL Base Images", 1), ("Images Checked", 1)):
         add("cib", "cib-overview", panel, value=n)
-    # PIB watches its own CA, whose certificate is new, and a server that doesn't exist.
-    for panel, n in (("Total Monitored", 2), ("Unreachable", 1), ("Expired", 0), ("Expiring Critical", 0), ("Expiring Soon", 0)):
+    # PIB watches its own CA, whose certificate is new, and a server that doesn't exist. The total is of certificates it could read.
+    for panel, n in (("Total Monitored", 1), ("Unreachable", 1), ("Expired", 0), ("Expiring Critical", 0), ("Expiring Soon", 0)):
         add("pib", "pib-overview", panel, value=n)
     for panel, key in (("Total Users", "users"), ("Groups", "groups")):
         add("iib", "iib-overview", panel, value=(known or {}).get(key, 0))
