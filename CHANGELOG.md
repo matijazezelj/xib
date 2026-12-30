@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `iab --version` shows the release when you build from its tag, for example `0.1.1`. Other commits show as `dev-` and the commit, and `+dirty` means there were uncommitted changes. It always said `dev` before.
+
 ## 0.1.1 - 2026-12-30
 
 - The catalogue has SIB 0.12.0, OIB 1.6.0, VIB 0.4.0, and CIB, IIB and PIB 0.2.0. The versions they replace are still known, so `iab` recognises installations that aren't updated yet.

@@ -15,6 +15,8 @@ go build ./cmd/iab
 
 For a server with another processor, for example from a Mac: `GOOS=linux GOARCH=amd64 go build ./cmd/iab`.
 
+`./iab --version` shows what you built: a release such as `0.1.1` if you checked out its tag, otherwise `dev-` and the commit. `+dirty` means the folder had changes or new files that aren't committed, for example your own `iab.yaml`. Without Git it only says `dev`.
+
 ## 2. Write the configuration
 
 **You run XIB:**

@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -27,8 +29,27 @@ import (
 	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
-// Version is set at build time.
+// Version can be set with -ldflags "-X". Otherwise version() asks Go.
 var Version = "dev"
+
+// Go names a commit without a release tag after a version that may never exist:
+// v0.1.2-0.20260102030405-0123456789ab, or v0.0.0-... in a shallow clone.
+var unreleased = regexp.MustCompile(`^v.*[-.]\d{14}-([0-9a-f]{12})(\+.*)?$`)
+
+func version() string {
+	b, ok := debug.ReadBuildInfo()
+	if Version != "dev" || !ok {
+		return Version
+	}
+	return fromBuild(b.Main.Version)
+}
+
+func fromBuild(v string) string {
+	if v == "" || v == "(devel)" {
+		return "dev"
+	}
+	return strings.TrimPrefix(unreleased.ReplaceAllString(v, "dev-$1$2"), "v")
+}
 
 // Exit codes are part of the interface, see docs/configuration.md.
 const (
@@ -90,7 +111,7 @@ func (a *app) run(ctx context.Context, args []string) int {
 }
 
 func (a *app) root() *cobra.Command {
-	r := &cobra.Command{Use: "iab", Short: "In-a-Box Toolbox: one Grafana for your In-a-Box products", Version: Version,
+	r := &cobra.Command{Use: "iab", Short: "In-a-Box Toolbox: one Grafana for your In-a-Box products", Version: version(),
 		Long:         "Finds In-a-Box products on the hosts you list and adds their dashboards to one Grafana.\nNothing is changed without a plan and your confirmation.",
 		SilenceUsage: true, SilenceErrors: true}
 	r.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return exit{Invalid, err} })
@@ -738,6 +759,6 @@ func (a *app) statusCmd() *cobra.Command {
 
 func (a *app) versionCmd() *cobra.Command {
 	return &cobra.Command{Use: "version", Short: "Print the version", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error {
-		return a.print(map[string]string{"version": Version}, func(w io.Writer) { fmt.Fprintln(w, "iab", Version) })
+		return a.print(map[string]string{"version": version()}, func(w io.Writer) { fmt.Fprintln(w, "iab", version()) })
 	}}
 }

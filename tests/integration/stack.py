@@ -170,7 +170,8 @@ def build_iab(r, name="iab", released=None):
     out = r.dir / "bin" / name
     out.parent.mkdir(exist_ok=True)
     if shutil.which("go"):
-        command = ["go", "build", "-o", str(out), "./cmd/iab"]
+        # A copy lies inside this checkout, and Go would give it the checkout's version.
+        command = ["go", "build", *(["-buildvcs=false"] if root != ROOT else []), "-o", str(out), "./cmd/iab"]
     else:
         command = ["docker", "run", "--rm", "--label", f"{dock.LABEL}={r.id}", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "CGO_ENABLED=0", "-e", "GOCACHE=/tmp/c",
                    "-e", "GOPATH=/tmp/p", "-v", f"{root}:/src:ro", "-v", f"{out.parent}:/out", "-w", "/src", GO, "go", "build", "-buildvcs=false", "-o", f"/out/{name}", "./cmd/iab"]
