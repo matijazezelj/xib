@@ -14,9 +14,9 @@ import (
 	"charm.land/huh/v2"
 	"github.com/spf13/cobra"
 
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/discover"
-	"github.com/matijazezelj/xib/internal/engine"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/discover"
+	"github.com/matijazezelj/toolbox/internal/engine"
 )
 
 func (a *app) initCmd() *cobra.Command {

@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/matijazezelj/xib/internal/catalog"
+	"github.com/matijazezelj/toolbox/internal/catalog"
 )
 
 func main() {

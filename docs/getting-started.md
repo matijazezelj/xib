@@ -9,7 +9,7 @@ This walks through one real setup: XIB, OIB and SIB on a lab server, and `iab` o
 You need Go 1.27.
 
 ```sh
-git clone https://github.com/matijazezelj/xib.git && cd xib
+git clone https://github.com/matijazezelj/toolbox.git && cd toolbox
 go build ./cmd/iab
 ```
 

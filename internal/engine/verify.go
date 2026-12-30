@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 // PanelCheck is the outcome of a panel's own queries, run by Grafana against the real backend.

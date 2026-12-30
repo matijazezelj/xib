@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/matijazezelj/xib/internal/config"
+	"github.com/matijazezelj/toolbox/internal/config"
 )
 
 // Runner runs one of the commands below. Nothing else can be run on a host.

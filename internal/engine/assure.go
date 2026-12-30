@@ -15,8 +15,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 // Results of a check. Only Pass, EmptyExpected and NotApplicable are fine.

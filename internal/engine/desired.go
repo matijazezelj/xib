@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/matijazezelj/xib/internal/catalog"
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/internal/catalog"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 const (

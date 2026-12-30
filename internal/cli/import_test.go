@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matijazezelj/xib/catalogue"
-	"github.com/matijazezelj/xib/internal/config"
+	"github.com/matijazezelj/toolbox/catalogue"
+	"github.com/matijazezelj/toolbox/internal/config"
 )
 
 // xib lays out an installation from the older catalogue entries, as the last release pins them.

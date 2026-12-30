@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matijazezelj/xib/catalogue"
-	"github.com/matijazezelj/xib/internal/catalog"
-	"github.com/matijazezelj/xib/internal/transport"
+	"github.com/matijazezelj/toolbox/catalogue"
+	"github.com/matijazezelj/toolbox/internal/catalog"
+	"github.com/matijazezelj/toolbox/internal/transport"
 )
 
 type host struct{ ps string }

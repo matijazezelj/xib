@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matijazezelj/xib/internal/config"
+	"github.com/matijazezelj/toolbox/internal/config"
 )
 
 func TestChecksumsRefusesOddPaths(t *testing.T) {

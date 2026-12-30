@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 // board is a Grafana with one dashboard whose queries answer with prepared frames.

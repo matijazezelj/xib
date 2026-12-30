@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/matijazezelj/xib/internal/catalog"
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/transport"
+	"github.com/matijazezelj/toolbox/internal/catalog"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/transport"
 )
 
 type Host struct {

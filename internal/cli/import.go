@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/discover"
-	"github.com/matijazezelj/xib/internal/engine"
-	"github.com/matijazezelj/xib/internal/transport"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/discover"
+	"github.com/matijazezelj/toolbox/internal/engine"
+	"github.com/matijazezelj/toolbox/internal/transport"
 )
 
 // xibProducts are the submodules of XIB. Their backends have fixed names on networks

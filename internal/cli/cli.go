@@ -19,12 +19,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/matijazezelj/xib/catalogue"
-	"github.com/matijazezelj/xib/internal/catalog"
-	"github.com/matijazezelj/xib/internal/config"
-	"github.com/matijazezelj/xib/internal/discover"
-	"github.com/matijazezelj/xib/internal/engine"
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/catalogue"
+	"github.com/matijazezelj/toolbox/internal/catalog"
+	"github.com/matijazezelj/toolbox/internal/config"
+	"github.com/matijazezelj/toolbox/internal/discover"
+	"github.com/matijazezelj/toolbox/internal/engine"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 // Version is set at build time.

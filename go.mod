@@ -1,4 +1,4 @@
-module github.com/matijazezelj/xib
+module github.com/matijazezelj/toolbox
 
 go 1.27.5
 
