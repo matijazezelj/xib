@@ -32,4 +32,12 @@ flowchart LR
 
 ## Renaming
 
-The product and the command are In-a-Box Toolbox and `iab`. Unchanged, because running installations depend on them: the repository and module path, XIB's containers, volumes, variables, `make` commands and its dashboard. Renaming the repository is a separate step: rename on GitHub (it redirects), change the module path, update the website and the products' links, then the clones.
+The product is In-a-Box Toolbox, the command is `iab`, and the repository and module path are `matijazezelj/toolbox`. They were XIB and `matijazezelj/xib`. GitHub redirects the old address.
+
+XIB's containers, volumes, variables, `make` commands and dashboard keep their names, because running installations depend on them.
+
+**Keep the folder name of an existing XIB.** Compose names the project after the folder, and the volumes after the project: `xib/` has `xib_xib-grafana-data`. From another folder, `make up` creates new, empty volumes. The old data is still there, but not in use. To use the new address in an existing clone:
+
+```bash
+git remote set-url origin https://github.com/matijazezelj/toolbox.git
+```

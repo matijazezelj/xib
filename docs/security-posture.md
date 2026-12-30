@@ -54,8 +54,8 @@ conflicts with imported resource` — verified failing on v2.40.3 and passing on
 v5.0.0. `make up` checks this and tells you before anything starts.
 
 ```bash
-git clone --recurse-submodules https://github.com/matijazezelj/xib.git
-cd xib
+git clone --recurse-submodules https://github.com/matijazezelj/toolbox.git
+cd toolbox
 make up-safe     # recommended: scanners use a read-only Docker proxy (see "Running it safely")
 # make up        # simplest: scanners mount the Docker socket (root on the host)
 ```

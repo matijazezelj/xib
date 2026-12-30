@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/matijazezelj/xib/catalogue"
-	"github.com/matijazezelj/xib/internal/catalog"
+	"github.com/matijazezelj/toolbox/catalogue"
+	"github.com/matijazezelj/toolbox/internal/catalog"
 )
 
 func mapping() Mapping {

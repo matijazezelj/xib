@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/matijazezelj/xib/internal/cli"
+	"github.com/matijazezelj/toolbox/internal/cli"
 )
 
 func main() { os.Exit(cli.Main()) }

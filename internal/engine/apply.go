@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/matijazezelj/xib/internal/grafana"
+	"github.com/matijazezelj/toolbox/internal/grafana"
 )
 
 type Step struct {
