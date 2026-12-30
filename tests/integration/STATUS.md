@@ -14,7 +14,21 @@ Resume from here. Updated after each slice.
 | 8. Full fleet, distributed, upgrade, soak | With published versions only, on 2026-12-30: distributed READY (11 passed), full READY (73 passed, 3,349 s), both with LAB_CLOCK=tsc. Soak, 12 hours: NOT READY. VIB's own scan replaced the made-up findings (lab mistake, fixed), two shop requests got no answer (cause unknown), and OIB's demo app grows by 24 MiB an hour. |
 | 10. Backup and restore | Done. SIB, TIB, OIB, DEPS, VIB and the shared Grafana in full. CIB, IIB and PIB with their own `make test-backup`. |
 | 11. SIB's fleet SSH | Done, SIB e5439db. Full uses SIB's own SSH settings, and unknown or wrong host keys must be refused. |
-| 9. CI, release readiness, docs, final report | Done. `lab.yml` is still started by hand. The catalogue now names fixed releases, so smoke could run on pull requests. |
+| 9. CI, release readiness, docs, final report | Done. `lab.yml` runs smoke for every pull request, see "On GitHub's runners". |
+
+## On GitHub's runners
+
+Measured on 2026-12-30, on `ubuntu-latest` with 4 CPUs, 15.6 GB of memory, 86 GB of free disk, Docker 29.4.2 and Compose 5.1.3. Nothing in the lab had to change.
+
+| Run | Result | Whole job |
+|---|---|---|
+| Smoke, pull request | READY | 2 min 43 s |
+| Smoke, by hand | READY | 2 min 30 s |
+| Smoke, with one wrong expected number (3 KEV entries, expected 4) | NOT READY, job red, only `dashboards: correctness` failed | 3 min 8 s |
+| Smoke, wrong number taken out again | READY | 2 min 34 s |
+| Integration, by hand | READY, upgrade and HIB skipped | 13 min 33 s |
+
+No run failed by chance, but these are few runs on one day. Smoke's containers use about 1.2 GB.
 
 ## Decisions
 
@@ -25,6 +39,7 @@ Resume from here. Updated after each slice.
 - A run deletes only what carries its label **and** is in its own state file.
 - Results have one vocabulary everywhere. READY is impossible while a required check is SKIPPED or UNKNOWN: that is INCOMPLETE.
 - Fixtures are made by hand. Smoke doesn't contact the internet except for image pulls.
+- The smoke job has no path filter. A list of paths can miss one that matters, and a required check that is skipped blocks a pull request forever.
 - Guest clocks are left alone. If a sensor loses events, the result is DEGRADED and the run is NOT READY: such a server isn't protected, whatever the reason.
 
 ## Found by the lab, and fixed on local branches
@@ -54,6 +69,7 @@ Resume from here. Updated after each slice.
 
 ## For the owner to decide
 
+- Whether the job `lab` becomes a required check. Suggested after a week or two without a failure by chance.
 - OIB's demo app leaks memory, see slice 8. Not fixed.
 - HIB reports Claude Code's own skill sync as critical. Ignoring `skills/synced` would open a place to plant
   a skill unseen, so it is not changed.
@@ -71,4 +87,5 @@ Resume from here. Updated after each slice.
 - OIB, DEPS, CIB, IIB and PIB on servers of their own. Distributed has SIB, VIB and TIB.
 - mTLS between servers and SIB, and servers without Docker (native Falco and Alloy).
 - A missing product configuration as a fault. Toolbox's own tests cover invalid configurations.
-- The profiles on GitHub's runners. The workflow has never run.
+- Full, distributed and soak on GitHub's runners.
+- The smoke job for a pull request from a fork. It uses nothing that a fork lacks, but none has been opened yet.

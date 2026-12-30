@@ -1,11 +1,15 @@
 name: Integration lab
 
-# Started by hand: Actions -> Integration lab -> Run workflow. It is not a required check for pull
-# requests yet, because the lab correctly fails on SIB 0.11.0 and VIB 0.3.0, which the catalogue
-# still names. Once it names fixed versions, add "pull_request" for the smoke profile.
-# Only GitHub's own runners: a pull request must never run code on a private machine. The full profile
-# needs virtual machines and more memory than these have, see tests/integration/README.md.
+# The smoke profile runs for every pull request. Any profile listed below can be started by hand:
+# Actions -> Integration lab -> Run workflow.
+# There is no path filter on purpose. A list of paths can miss one that matters, and if this becomes a
+# required check, a pull request that the filter skips would wait for it forever.
+# Only GitHub's own runners, no secrets, and never pull_request_target: this runs the code of the pull
+# request, also from forks. The full profile needs virtual machines and more memory than these runners
+# have, see tests/integration/README.md.
 on:
+  pull_request:
+    branches: [master]
   workflow_dispatch:
     inputs:
       profile:
@@ -24,11 +28,13 @@ concurrency:
 jobs:
   lab:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ inputs.profile == 'integration' && 45 || 15 }}
     env:
-      PROFILE: ${{ inputs.profile }}
+      PROFILE: ${{ inputs.profile || 'smoke' }}  # a pull request has no inputs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -38,6 +44,6 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: lab-${{ inputs.profile }}
+          name: lab-${{ env.PROFILE }}
           path: artifacts/lab/
           retention-days: 14
