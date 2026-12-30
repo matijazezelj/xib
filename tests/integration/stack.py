@@ -54,7 +54,7 @@ INTEGRATION = SMOKE | {
     "deps": Unit("deps", ["compose.yaml"], ["postgres", "deps", "metrics"], {"TIB_URL": "http://tib-collector:8080"},
                  aliases={"postgres": "deps-postgres", "metrics": "deps-metrics"}, join={"deps": "tib"}),
     "cib": Unit("cib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "DOCKER_HOSTS": "lab-docker=tcp://lab-fakes:2375"}, without=(SOCKET,)),
-    "iib": Unit("iib", ["docker-compose.yml"], None, {"SYNC_ON_STARTUP": "false"}),
+    "iib": Unit("iib", ["docker-compose.yml"], None, {"SYNC_ON_STARTUP": "false", "SYNC_INTERVAL_MINUTES": "1440"}),
     "pib": Unit("pib", ["docker-compose.yml"], None, {"SCAN_ON_STARTUP": "false", "MONITOR_HOSTS": "pib-ca:9000,lab-nowhere:443"}),
     "oib-demo": Unit("oib", ["examples/demo-app/compose.yaml"], None, {"PYROSCOPE_ENABLED": "false"}),
 }
@@ -454,20 +454,23 @@ def seed(r):
 def small_products(r):
     """One scan each by CIB, IIB and PIB. IIB's counts are compared with what Authentik says itself."""
     auth = "Bearer " + r.secret("authentik-bootstrap-token")
-    count = lambda path: http(f"{r.s['urls']['authentik']}/api/v3/{path}", auth=auth)["pagination"]["count"]
-    wait("Authentik", lambda: count("core/users/?page_size=1"), 420)
+    count = lambda path: http(f"{r.s['urls']['authentik']}/api/v3/core/{path}/?page_size=1", auth=auth)["pagination"]["count"]
+    counts = lambda: {"users": count("users"), "groups": count("groups")}
+    scan = lambda p, service, script: compose(r, p, "exec", "-T", service, "python", script, "--once", timeout=600)
+    wait("Authentik", counts, 420)
+    r.event("Authentik answers")
 
-    def settled():  # its first start still adds accounts and groups
-        now_ = [count(p) for p in ("core/users/?page_size=1", "core/groups/?page_size=1", "outposts/instances/?page_size=1")]
-        time.sleep(10)
-        return now_ == [count(p) for p in ("core/users/?page_size=1", "core/groups/?page_size=1", "outposts/instances/?page_size=1")] and now_
-    users, groups, _ = wait("Authentik's first setup", settled, 180)
-    r.event("Authentik is set up")
+    def synced():  # Authentik adds accounts and groups for minutes after its first start
+        before = counts()
+        scan("iib", "iib-monitor", "monitor.py")
+        return before == counts() and before
     with ThreadPoolExecutor(3) as pool:
-        list(pool.map(lambda x: compose(r, x[0], "exec", "-T", x[1], "python", x[2], "--once", timeout=600),
-                      (("cib", "cib-checker", "checker.py"), ("iib", "iib-monitor", "monitor.py"), ("pib", "pib-monitor", "monitor.py"))))
+        jobs = [pool.submit(scan, "cib", "cib-checker", "checker.py"), pool.submit(scan, "pib", "pib-monitor", "monitor.py")]
+        known = wait("the same accounts before and after IIB's sync", synced, 180)
+        for j in jobs:
+            j.result()
     r.event("CIB, IIB and PIB have scanned")
-    return {"users": users, "groups": groups}
+    return known
 
 
 def standalone(r):
