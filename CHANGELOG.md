@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Corrected `docs/compatibility.md` for 0.1.1: SIB's and DEPS' dashboards were checked against known numbers, but not compared with their own Grafanas.
+
 ## 0.1.1 - 2026-12-30
 
 - The catalogue has SIB 0.12.0, OIB 1.6.0, VIB 0.4.0, and CIB, IIB and PIB 0.2.0. The versions they replace are still known, so `iab` recognises installations that aren't updated yet.

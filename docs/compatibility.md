@@ -6,17 +6,17 @@ What was tested, and how. "Conversion" means the dashboards transform without an
 
 These versions were tested together on 2026-12-30, on one Ubuntu 24.04 server (x86-64, Docker 29.10, Compose 5.8) with Grafana 13.4.0. Everything came from GitHub as published, with no local sources. The commits are those of the release tags.
 
-| Product | Version | Commit | Data sources | Same as its own Grafana, right numbers | Upgrade from Toolbox 0.1.0 | Backup and restore | On a server of its own |
-|---|---|---|---|---|---|---|---|
-| SIB | 0.12.0 | 53d7f9f | Loki, Prometheus | Yes | Yes | Yes | Yes |
-| OIB | 1.6.0 | cb1419f | Loki, Prometheus, Tempo, Pyroscope | Yes | Yes | Yes | Not tested |
-| VIB | 0.4.0 | 1f2277a | VictoriaMetrics | Yes | Yes | Yes | Yes, together with TIB |
-| TIB | 0.2.1 | ba9dd05 | VictoriaMetrics | Yes | No new version | Yes | Yes, together with VIB |
-| DEPS | 0.1.1 | acaddc1 | PostgreSQL, VictoriaMetrics | Yes | No new version | Yes | Not tested |
-| CIB | 0.2.0 | b0a3f90 | VictoriaMetrics | Yes | Yes | Own test | Not tested |
-| IIB | 0.2.0 | af9fd48 | VictoriaMetrics | Yes | Yes | Own test | Not tested |
-| PIB | 0.2.0 | b6fca51 | VictoriaMetrics | Yes | Yes | Own test | Not tested |
-| Shared Grafana | 13.4.0 | | | | Yes | Yes | Yes |
+| Product | Version | Commit | Data sources | Same as its own Grafana | Known numbers checked | Upgrade from Toolbox 0.1.0 | Backup and restore | On a server of its own |
+|---|---|---|---|---|---|---|---|---|
+| SIB | 0.12.0 | 53d7f9f | Loki, Prometheus | **Not compared** | 57 | Yes | Yes | Yes |
+| OIB | 1.6.0 | cb1419f | Loki, Prometheus, Tempo, Pyroscope | Yes, 61 checks | Status tiles and orders, checked separately | Yes | Yes | Not tested |
+| VIB | 0.4.0 | 1f2277a | VictoriaMetrics | Yes, 11 | 5 | Yes | Yes | Yes, together with TIB |
+| TIB | 0.2.1 | ba9dd05 | VictoriaMetrics | Yes, 21 | 4 | No new version | Yes | Yes, together with VIB |
+| DEPS | 0.1.1 | acaddc1 | PostgreSQL, VictoriaMetrics | **Not compared** | 8 | No new version | Yes | Not tested |
+| CIB | 0.2.0 | b0a3f90 | VictoriaMetrics | Yes, 9 | 3 | Yes | Own test | Not tested |
+| IIB | 0.2.0 | af9fd48 | VictoriaMetrics | Yes, 11 | 2 | Yes | Own test | Not tested |
+| PIB | 0.2.0 | b6fca51 | VictoriaMetrics | Yes, 8 | 5 | Yes | Own test | Not tested |
+| Shared Grafana | 13.4.0 | | | | | Yes | Yes | Yes |
 
 "Own test" is the product's `make test-backup` at the release tag, on a Mac, not in the lab.
 
@@ -30,6 +30,7 @@ The upgrade is to these dashboards from those of Toolbox 0.1.0, with the product
 
 **What this doesn't show:**
 
+- SIB's and DEPS' dashboards weren't compared with their own Grafanas, because the lab doesn't start those two. All their panels answered, and the known numbers were right. The first version of this page said that all eight were compared. That was wrong. With Toolbox 0.1.0 they were compared by hand.
 - The six skipped checks ask a real model through HIB. HIB was not tested with these versions.
 - The virtual machines ran with `LAB_CLOCK=tsc`, a setting for the lab's nested virtualisation. Without it Falco loses events there, and such a server is reported as degraded.
 - The 12-hour run failed on two counts. VIB's own scan replaced the lab's made-up findings, which was the lab's mistake. And two of the requests to OIB's demo app got no answer, for a reason that isn't known. The demo app's memory also grew by about 24 MiB an hour until it reached its limit of 256 MiB. No alert was lost, no container restarted, and Tempo's memory didn't grow.
