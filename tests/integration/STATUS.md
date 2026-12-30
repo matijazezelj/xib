@@ -11,7 +11,9 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 | 5. Deeper `iab verify`, shared Grafana, resources | Done. Three levels in `iab verify`. One shared Grafana instead of four saved 892 to 1,331 MiB of 2,193 to 2,739 in three runs. |
 | 6. HIB scenarios | Done. Healthy, not enough evidence, outage, recovery, guarded tools and privacy pass live, in integration and full. There is no offline test of HIB's answers. |
 | 7. Contracts between products | Done for the integrations that exist, see below. |
-| 8. Full fleet, distributed, upgrade, soak | Distributed READY (510 s). Full READY, 62 of 62 checks (2,952 s), with LAB_CLOCK=tsc and LIVE_AI=1. Upgrade is part of integration and full. Soak: 30 minutes, see below. |
+| 8. Full fleet, distributed, upgrade, soak | Distributed READY (510 s). Full READY, 71 of 71 checks (2,750 s) with LAB_CLOCK=tsc, and 62 of 62 with LIVE_AI=1 before backup was added. Upgrade is part of integration and full. Soak: 30 minutes INCOMPLETE, because Tempo's memory couldn't be judged. 12 hours: running on 2026-12-30. |
+| 10. Backup and restore | Done. SIB, TIB, OIB, DEPS, VIB and the shared Grafana in full. CIB, IIB and PIB with their own `make test-backup`. |
+| 11. SIB's fleet SSH | Done, SIB e5439db. Full uses SIB's own SSH settings, and unknown or wrong host keys must be refused. |
 | 9. CI, release readiness, docs, final report | Done, except that `lab.yml` is started by hand until the catalogue names fixed releases. |
 
 ## Decisions
@@ -32,6 +34,8 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 - SIB 33fe1f9: Alloy in a container never sent the systemd journal, because it couldn't find it without the host's machine ID.
 - OIB 4c3c733: tiles for active alerts said "No data" when there were none, and kept old ones. OIB 8ff588c: cAdvisor ran out of memory
   while measuring the disk use of 60 containers.
+- SIB e5439db: the fleet deployment didn't check SSH host keys and mounted the operator's `~/.ssh` and agent. The lab had hidden this with settings of its own.
+- VIB, CIB, IIB, PIB and the shared Grafana had no backup.
 - VIB d94a636: the documentation promised findings in AIB. AIB has no address for them.
 - SIB 29c832e: the MITRE graph searched the alert text instead of the tags, and showed 1 execution event of 1,996.
 
@@ -53,7 +57,6 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 - HIB reports Claude Code's own skill sync as critical. Ignoring `skills/synced` would open a place to plant
   a skill unseen, so it is not changed.
 - SIB reports `sshd` and `systemd` reading the shadow file as critical, a result of #112.
-- SIB's fleet deployment turns off SSH host key checking and hands the container your `~/.ssh` and SSH agent. The lab uses its own keys and strict checking.
 - SIB `collectors/config/vector.toml` has a `journald` source, but its image has no `journalctl`. Log files still arrive.
 - VIB's `TRIVY_TIMEOUT` has the name of one of Trivy's own settings, with another unit. It affects only Trivy started by hand in the container.
 - On a shared Docker network, common service names such as `postgres` or `metrics` can clash between products.
@@ -67,4 +70,4 @@ Resume from here. Updated after each slice. Nothing on these branches has been p
 - Sensor Health in the shared Grafana: it joins Toolbox's catalogue after SIB's release.
 - mTLS between servers and SIB, and servers without Docker (native Falco and Alloy).
 - A missing product configuration as a fault. Toolbox's own tests cover invalid configurations.
-- The profiles on GitHub's runners. The workflow has never run.
+- The profiles on GitHub's runners. The workflow has never run, and neither has `make test-backup` in the products' CI.
