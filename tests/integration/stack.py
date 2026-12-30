@@ -231,7 +231,7 @@ def wait(what, check, seconds=90):
         try:
             if x := check():
                 return x
-        except (OSError, RuntimeError, ValueError, KeyError) as e:
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             last = str(e)
         time.sleep(1)
     raise RuntimeError(f"{what} is not ready after {seconds} s: {last}")

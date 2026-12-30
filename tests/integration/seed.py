@@ -187,6 +187,7 @@ EMPTY = [
     ("tib", "tib-overview", "TIB started a moment ago, and one step of this graph is up to half an hour",
      ["Known-exploited CVEs Over Time", "CVEs With EPSS Above 50% Over Time"]),
     ("cib", "cib-overview", "there was one scan, and one step of this graph is up to half an hour", ["Compliance Trend"]),
+    ("iib", "iib-overview", "there was one sync a moment ago, and these graphs cover a day", ["Login Events Over Time", "User Count Over Time"]),
     ("pib", "pib-overview", "there was one scan, and one step of this graph is up to two hours", ["Time Remaining Over Time"]),
     ("tib", "tib-feeds", "needs scores from two different days", ["Biggest EPSS Rises, Last 7 Days"]),
     ("sib", "sib-fleet-overview", "smoke has no servers", ["Hosts with Metrics", "CPU Usage by Host", "Memory Usage by Host", "Disk Usage by Host", "Network Traffic by Host"]),
