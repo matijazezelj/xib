@@ -1,0 +1,991 @@
+{
+  "uid": "tib-feeds",
+  "title": "TIB — KEV and EPSS",
+  "description": "What is new in CISA KEV and EPSS, and how fresh TIB's copy is. Needs no findings of your own.",
+  "tags": [
+    "tib",
+    "threat-intelligence",
+    "security"
+  ],
+  "refresh": "5m",
+  "schemaVersion": 38,
+  "version": 1,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "tib"
+      ],
+      "title": "TIB",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "KEV Entries",
+      "description": "CVEs on the CISA Known Exploited Vulnerabilities catalog",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "sum((last_over_time(tib_kev_entries[8h]) and tlast_over_time(tib_kev_entries[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))))",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Added to KEV, Last 30 Days",
+      "description": "By the date CISA gives for each entry",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 5,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_kev_added_30d[8h]) and tlast_over_time(tib_kev_added_30d[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Used in Ransomware",
+      "description": "KEV entries for which CISA knows of use in ransomware campaigns",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 10,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_kev_entries{ransomware=\"Known\"}[8h]) and tlast_over_time(tib_kev_entries{ransomware=\"Known\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "CVEs With EPSS Score",
+      "description": "EPSS estimates how likely a CVE is to be exploited in the next 30 days",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 15,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_feed_entries_total{feed=\"epss\"}[8h]) and tlast_over_time(tib_feed_entries_total{feed=\"epss\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "EPSS of 50% or More",
+      "description": "CVEs with a score of 50% or more, out of all scored CVEs, not only yours",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "sum((last_over_time(tib_epss_cves{score=~\"50-90%|90-100%\"}[8h]) and tlast_over_time(tib_epss_cves{score=~\"50-90%|90-100%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))))",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Newest KEV Entries",
+      "description": "The 25 entries that CISA added last",
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Added",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "Unknown"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Added"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CVE ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "NVD",
+                    "url": "https://nvd.nist.gov/vuln/detail/${__value.raw}"
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ransomware"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vendor"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Product"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value": 0,
+              "cve_id": 1,
+              "vendor": 2,
+              "product": 3,
+              "name": 4,
+              "ransomware": 5
+            },
+            "renameByName": {
+              "Value": "Added",
+              "cve_id": "CVE ID",
+              "vendor": "Vendor",
+              "product": "Product",
+              "name": "Name",
+              "ransomware": "Ransomware"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_kev_newest[8h]) and tlast_over_time(tib_kev_newest[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1000",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "bargauge",
+      "title": "Vendors With the Most KEV Entries",
+      "description": "The 10 vendors with the most entries",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "minVizHeight": 12,
+        "minVizWidth": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "min": 0,
+          "unit": "locale",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "transformations": [],
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "sort_desc((last_over_time(tib_kev_vendor_entries[8h]) and tlast_over_time(tib_kev_vendor_entries[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))))",
+          "instant": true,
+          "legendFormat": "{{vendor}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "CVEs per EPSS Score Range",
+      "description": "How many of all scored CVEs fall in each range. Most scores are very low.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "minVizHeight": 12,
+        "minVizWidth": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "min": 0,
+          "unit": "locale",
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "transformations": [],
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_cves{score=\"0-1%\"}[8h]) and tlast_over_time(tib_epss_cves{score=\"0-1%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "{{score}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_cves{score=\"1-10%\"}[8h]) and tlast_over_time(tib_epss_cves{score=\"1-10%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "{{score}}",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_cves{score=\"10-50%\"}[8h]) and tlast_over_time(tib_epss_cves{score=\"10-50%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "{{score}}",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_cves{score=\"50-90%\"}[8h]) and tlast_over_time(tib_epss_cves{score=\"50-90%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "{{score}}",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_cves{score=\"90-100%\"}[8h]) and tlast_over_time(tib_epss_cves{score=\"90-100%\"}[8h]) >= scalar(tlast_over_time(tib_kev_total[8h])))",
+          "instant": true,
+          "legendFormat": "{{score}}",
+          "refId": "E"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Biggest EPSS Rises, Last 7 Days",
+      "description": "Scores that went up by 5 percentage points or more since 7 days ago, or since TIB started if that is later. Empty until TIB has seen a second EPSS release.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Now",
+            "desc": true
+          }
+        ],
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "No rises seen yet"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CVE ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "NVD",
+                    "url": "https://nvd.nist.gov/vuln/detail/${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Before"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "noValue",
+                "value": "no score"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Now"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "cve_id": 0,
+              "Value #A": 1,
+              "Value #B": 2
+            },
+            "renameByName": {
+              "cve_id": "CVE ID",
+              "Value #A": "Before",
+              "Value #B": "Now"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_rise_7d_before[8h]) and tlast_over_time(tib_epss_rise_7d_before[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_epss_rise_7d_score[8h]) and tlast_over_time(tib_epss_rise_7d_score[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "B",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Feed Health",
+      "description": "Confirmed: when TIB last checked that it has the current data. Published: when the source released that data.",
+      "gridPos": {
+        "h": 5,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "sortBy": [],
+        "footer": {
+          "show": false
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          },
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Stale",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "Fresh",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last Try"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Failed",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "OK",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Confirmed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Published"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true
+            },
+            "indexByName": {
+              "feed": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "feed": "Feed",
+              "Value #A": "Status",
+              "Value #B": "Last Try",
+              "Value #C": "Confirmed",
+              "Value #D": "Published"
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_feed_fresh[8h]) and tlast_over_time(tib_feed_fresh[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_feed_up[8h]) and tlast_over_time(tib_feed_up[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_last_sync_timestamp[8h]) and tlast_over_time(tib_last_sync_timestamp[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "(last_over_time(tib_feed_source_timestamp_seconds[8h]) and tlast_over_time(tib_feed_source_timestamp_seconds[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))) * 1000",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "D",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "KEV Changes, Last 7 Days",
+      "description": "Changes that TIB saw itself: entries added, entries CISA removed, and entries whose ransomware flag changed",
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "tib-vm"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "orientation": "auto"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "Unknown",
+          "unit": "locale"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "tib-vm"
+          },
+          "expr": "last_over_time(tib_kev_changes_7d[8h]) and tlast_over_time(tib_kev_changes_7d[8h]) >= scalar(tlast_over_time(tib_kev_total[8h]))",
+          "instant": true,
+          "legendFormat": "{{change}}",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "timezone": "utc"
+}

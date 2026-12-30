@@ -1,0 +1,757 @@
+{
+  "uid": "deps-inventory",
+  "title": "Software Inventory",
+  "schemaVersion": 41,
+  "tags": [
+    "DEPS"
+  ],
+  "editable": false,
+  "timezone": "utc",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Projects",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT count(*) FROM projects WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Releases",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT count(*) FROM releases WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Unique components",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT count(distinct identity) FROM inventory WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Occurrences",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT count(*) FROM inventory WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "SBOM coverage \u00b7 all snapshots",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 11,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT project,count(id) AS snapshots,sum(gaps) AS gaps,max(imported) AS latest\nFROM projects LEFT JOIN snapshots USING(project)\nWHERE (project=${project:sqlstring} OR ${project:sqlstring}='')\nGROUP BY project ORDER BY latest DESC NULLS FIRST,project LIMIT 200",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "minWidth": 74
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gaps"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Inspect SBOM gaps",
+                    "url": "/d/deps-inventory/?viewPanel=panel-10&var-project=${__data.fields.project:percentencode}&var-document="
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "latest"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 205
+              },
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD HH:mm:ss"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "description": "Select a gap count to see reasons across all releases and revisions of the project."
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Dependency depth by ecosystem",
+      "gridPos": {
+        "x": 11,
+        "y": 4,
+        "w": 13,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "WITH grouped AS (\n SELECT coalesce(nullif(ecosystem,''),'Unknown') AS ecosystem,count(*) AS total,\n count(*) FILTER (WHERE dependency='root') AS roots,count(*) FILTER (WHERE dependency='direct') AS direct,\n count(*) FILTER (WHERE dependency='transitive') AS transitive,count(*) FILTER (WHERE dependency='unknown') AS unknown\n FROM inventory WHERE (project=${project:sqlstring} OR ${project:sqlstring}='') GROUP BY 1\n), ranked AS (\n SELECT *,row_number() OVER (ORDER BY total DESC,ecosystem) AS pos FROM grouped\n)\nSELECT coalesce(bucket,'All ecosystems') AS ecosystem,coalesce(sum(total),0) AS total,\n coalesce(sum(roots),0) AS roots,coalesce(sum(direct),0) AS direct,\n coalesce(sum(transitive),0) AS transitive,coalesce(sum(unknown),0) AS unknown\nFROM (SELECT *,CASE WHEN pos>98 THEN 'Other' ELSE ecosystem END AS bucket FROM ranked) b\nGROUP BY ROLLUP(bucket) ORDER BY grouping(bucket) DESC,min(pos)",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "minWidth": 74
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ecosystem"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "description": "All occurrences, including roots and unknown depth. Other combines ecosystems outside the 98 largest."
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Dependency freshness \u00b7 latest import per project",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT project,name AS component,identity,coalesce(nullif(version,''),'Missing') AS installed,\n catalogue AS \"Newer available\",as_of AS \"Catalogue date\",newer_observed AS \"Seen elsewhere\",\n versions AS \"Versions\",projects AS \"Projects\",CASE WHEN unknown_licence THEN 'Unknown' ELSE 'Reported' END AS licence\nFROM dependency_freshness WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')\nORDER BY (catalogue ~ '^v?[0-9]') DESC,(newer_observed IS NOT NULL) DESC,versions DESC NULLS LAST,\n (version='') DESC,unknown_licence DESC,project,name,identity,version LIMIT 200",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "minWidth": 74
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "component"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open Component Explorer",
+                    "url": "/d/deps-explorer?var-identity=${__data.fields.identity:percentencode}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Catalogue date"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:YYYY-MM-DD"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "identity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 240
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Versions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 86
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Projects"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 86
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "licence"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Unknown": {
+                        "color": "orange",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "installed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Missing": {
+                        "color": "orange",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Newer available"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^v?[0-9].*$",
+                      "result": {
+                        "color": "green",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "description": "Available comes from an operator catalogue for stable Go and npm releases. Seen elsewhere is a higher version in another stored SBOM. Version and project counts compare the latest imports across all projects. Unknown includes missing licence metadata. Up to 200 rows, prioritising updates and missing data."
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "SBOM gap details",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT project,release,revision,document,coalesce(name,'Document') AS component,reason,amount AS gaps,ref\nFROM gap_details WHERE (project=${project:sqlstring} OR ${project:sqlstring}='')\n AND (document::text=${document:sqlstring} OR ${document:sqlstring}='')\nORDER BY document DESC,component,ref,reason LIMIT 500",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "minWidth": 74
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "component"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 295
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reason"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 268
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gaps"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "revision"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "document"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "description": "Each reason contributes its count to the snapshot total. A component can have several gaps. Showing up to 500 grouped reasons. Use Recent imports to isolate a snapshot."
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Recent imports",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT project,id AS document,release,revision,format,components,relationships,gaps,imported FROM snapshots WHERE (project=${project:sqlstring} OR ${project:sqlstring}='') ORDER BY id DESC LIMIT 100",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "minWidth": 74
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gaps"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Inspect SBOM gaps",
+                    "url": "/d/deps-inventory/?viewPanel=panel-10&var-project=${__data.fields.project:percentencode}&var-document=${__data.fields.document}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "description": "Select a gap count to inspect that exact document."
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Most used components \u00b7 all revisions",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "deps-inventory"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "deps-inventory"
+          },
+          "rawSql": "SELECT identity,count(distinct project) AS projects,count(*) AS occurrences FROM inventory WHERE (project=${project:sqlstring} OR ${project:sqlstring}='') GROUP BY identity ORDER BY 2 DESC,3 DESC,1 LIMIT 100",
+          "format": "table",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "project",
+        "type": "textbox",
+        "label": "Project (blank for all)",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "query": ""
+      },
+      {
+        "name": "document",
+        "type": "textbox",
+        "label": "Gap document (blank for all)",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "query": ""
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "DEPS"
+      ],
+      "title": "Dependencies",
+      "asDropdown": true,
+      "includeVars": true,
+      "keepTime": true
+    }
+  ]
+}

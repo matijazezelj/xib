@@ -1,0 +1,36 @@
+schema_version: 1
+product:
+  id: tib
+  name: Threat Intelligence in a Box
+  short: TIB
+  category: Vulnerability Management
+  description: Checks CVEs against the CISA KEV catalogue and EPSS scores.
+  capabilities: [threat-intelligence]
+source:
+  repository: https://github.com/matijazezelj/tib
+  version: 0.0.0-8de80d4
+  revision: 8de80d4dba6073e2bd9ca50cb0c325e506053b7c
+recognise:
+  services: [tib-collector, tib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: tib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: tib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/tib-overview.json
+    sha256: c8e83c77adfe8a6c963ded1c7560aecfde809bb26d718596ca562d4d9e46e0a6
+overview:
+  last_seen:
+    title: Last sync
+    source: metrics
+    expr: 'min(last_over_time(tib_last_sync_timestamp[7d]))'
+  stats:
+    - title: Known-exploited CVEs
+      source: metrics
+      expr: 'last_over_time(tib_kev_distinct_cves[8h])'
+notes:
+  - The commit XIB pinned until the Toolbox.

@@ -1,0 +1,39 @@
+schema_version: 1
+product:
+  id: vib
+  name: Vulnerabilities in a Box
+  short: VIB
+  category: Vulnerability Management
+  description: Scans running container images for known vulnerabilities.
+  capabilities: [vulnerability-scanning, sbom-generation]
+source:
+  repository: https://github.com/matijazezelj/vib
+  version: 0.0.0-501f9ad
+  revision: 501f9adcbe3b43b14630589947f455dd8e543105
+recognise:
+  services: [vib-scanner, vib-victoriametrics]
+datasources:
+  - id: metrics
+    uid: vib-vm
+    name: VictoriaMetrics
+    type: prometheus # VictoriaMetrics. The dashboards use MetricsQL, plain Prometheus is not enough.
+    default: true
+    service: vib-victoriametrics
+    port: 8428
+dashboards:
+  - path: grafana/dashboards/vib-overview.json
+    sha256: bc8540515aef8615379d26586accc82f2ef07cc44323aa23e95b218542119218
+overview:
+  last_seen:
+    title: Last scan
+    source: metrics
+    expr: 'max(last_over_time(vib_last_scan_timestamp[7d])) * 1000'
+  stats:
+    - title: Critical CVEs
+      source: metrics
+      expr: 'sum(last_over_time(vib_vulnerabilities_total{severity="CRITICAL"}[8h]))'
+    - title: High CVEs
+      source: metrics
+      expr: 'sum(last_over_time(vib_vulnerabilities_total{severity="HIGH"}[8h]))'
+notes:
+  - The commit XIB pinned until the Toolbox.

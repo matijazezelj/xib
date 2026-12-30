@@ -1,0 +1,45 @@
+schema_version: 1
+product:
+  id: sib
+  name: SIEM in a Box
+  short: SIB
+  category: Detection and Response
+  description: Runtime threat detection with Falco, stored in Loki.
+  capabilities: [runtime-threat-detection, log-aggregation]
+source:
+  repository: https://github.com/matijazezelj/sib
+  version: 0.11.0
+  revision: cae217d7e042403b0a8578a94d626b0779a4efcf
+recognise:
+  services: [sib-loki, sib-prometheus]
+datasources:
+  - id: loki
+    uid: loki
+    name: Loki
+    type: loki
+    default: true
+    service: sib-loki
+    port: 3100
+    json_data: {maxLines: 1000, timeout: 60}
+  - id: prometheus
+    uid: prometheus
+    name: Prometheus
+    type: prometheus
+    service: sib-prometheus
+    port: 9090
+    json_data: {httpMethod: POST, prometheusType: Prometheus, prometheusVersion: 2.50.0, incrementalQueryOverlapWindow: 10m}
+dashboards:
+  - path: grafana/provisioning/dashboards/loki/coding-agents.json
+    sha256: 23cc440a3811800bdbf673cc9a571fd7c3b2669004693bcb3a307f37c4ca7341
+  - path: grafana/provisioning/dashboards/loki/fleet-overview.json
+    sha256: 93fcdf72e2c22a9f7cdc8dcedcf6420e5712093369a59c84e1f7d2d4e46b1495
+  - path: grafana/provisioning/dashboards/loki/mitre-attack.json
+    sha256: 1f2a277d05104cccb847e821e2308df6d47c578ee530ea0ab727669002986747
+  - path: grafana/provisioning/dashboards/loki/risk-scores.json
+    sha256: bc11a0cedf2e47b95d99b0d6ea66f25374eb822ee3efbe922d6805ef8765108e
+  - path: grafana/provisioning/dashboards/loki/security-overview.json
+    sha256: 02ec241a947347e7a38e300eba7cbffcd89676e877dfc4967f53742e64f0a392
+  - path: grafana/provisioning/dashboards/templates/events-explorer-loki.json
+    sha256: 4784d40261fd941d6febb979e5539ef454ef5aa02444c697935c163b528d0388
+notes:
+  - Covers SIB's Loki storage. Its VictoriaLogs storage has other dashboards and needs a Grafana plugin, so it is not supported yet.
